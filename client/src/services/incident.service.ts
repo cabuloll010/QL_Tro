@@ -11,23 +11,39 @@ export interface IncidentFilterParams {
   priority?: IncidentPriority | '';
   building_id?: string;
   search?: string;
+  room_id?: number;
 }
 
 export const incidentService = {
   async getIncidents(params?: IncidentFilterParams): Promise<Incident[]> {
-    return api.get<Incident[]>('/incidents', {
+    let incidents = await api.get<Incident[]>('/incidents', {
       status: params?.status || undefined,
-      priority: params?.priority || undefined,
-      building_id: params?.building_id,
-      search: params?.search?.trim() || undefined,
+      room_id: params?.room_id,
     });
+    if (params?.priority) {
+      incidents = incidents.filter((item) => item.priority === params.priority);
+    }
+    if (params?.building_id) {
+      incidents = incidents.filter(
+        (item) => String(item.building_id ?? '') === String(params.building_id)
+      );
+    }
+    const keyword = params?.search?.trim().toLowerCase();
+    if (keyword) {
+      incidents = incidents.filter((item) =>
+        [item.title, item.description, item.room_code, item.tenant_name, item.building_name]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(keyword))
+      );
+    }
+    return incidents;
   },
 
   async createIncident(payload: CreateIncidentPayload): Promise<Incident> {
     return api.post<Incident>('/incidents', payload);
   },
 
-  async updateIncidentStatus(id: string, status: IncidentStatus): Promise<Incident> {
+  async updateIncidentStatus(id: number, status: IncidentStatus): Promise<Incident> {
     return api.patch<Incident>(`/incidents/${id}/status`, { status });
   },
 };

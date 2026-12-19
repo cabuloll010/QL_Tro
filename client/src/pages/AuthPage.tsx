@@ -19,7 +19,7 @@ export function AuthPage({
 }: {
   onSuccess: (role: UserRole) => void;
 }) {
-  const { login, register, enterPreviewMode } = useAuth();
+  const { login, register } = useAuth();
   const toast = useToast();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -108,11 +108,6 @@ export function AuthPage({
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleEnterPreview = (role: UserRole) => {
-    enterPreviewMode(role);
-    onSuccess(role);
   };
 
   return (
@@ -427,35 +422,6 @@ export function AuthPage({
                 </button>
               </form>
             )}
-
-            <div className="mt-6 border-t border-slate-200 pt-5">
-              <p className="text-xs font-medium text-slate-600">
-                Chưa kết nối backend? Xem thử giao diện theo vai trò:
-              </p>
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { role: UserRole.ADMIN, label: 'Admin' },
-                    { role: UserRole.LANDLORD, label: 'Chủ trọ' },
-                    { role: UserRole.TENANT, label: 'Người thuê' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.role}
-                    type="button"
-                    onClick={() => handleEnterPreview(item.role)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 whitespace-nowrap"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-                Chế độ xem thử chỉ đổi menu hiển thị, vẫn gọi REST API thật tại{' '}
-                <code className="font-mono">/api/*</code> và không lưu dữ liệu vào
-                localStorage.
-              </p>
-            </div>
           </div>
         </div>
       </div>

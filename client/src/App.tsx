@@ -18,26 +18,24 @@ import { UtilitiesPage } from '@/src/pages/UtilitiesPage';
 import type { AppRoute, UserRole } from '@/src/types';
 
 function WorkspaceRouter() {
-  const { isAuthenticated, isPreviewMode, activeRole } = useAuth();
-  const [activeRoute, setActiveRoute] = useState<AppRoute>(() =>
-    getDefaultRouteForRole(activeRole)
-  );
+  const { user, isAuthenticated } = useAuth();
+  const [activeRoute, setActiveRoute] = useState<AppRoute>('dashboard');
 
-  // Keep current route valid whenever role switches
   useEffect(() => {
+    if (!user) return;
     const allowed = NAV_ITEMS.filter((item) =>
-      item.roles.includes(activeRole)
+      item.roles.includes(user.role)
     ).map((item) => item.id);
     if (!allowed.includes(activeRoute)) {
-      setActiveRoute(getDefaultRouteForRole(activeRole));
+      setActiveRoute(getDefaultRouteForRole(user.role));
     }
-  }, [activeRole, activeRoute]);
+  }, [user, activeRoute]);
 
   const handleAuthSuccess = (role: UserRole) => {
     setActiveRoute(getDefaultRouteForRole(role));
   };
 
-  if (!isAuthenticated && !isPreviewMode) {
+  if (!isAuthenticated || !user) {
     return <AuthPage onSuccess={handleAuthSuccess} />;
   }
 

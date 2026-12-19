@@ -115,6 +115,13 @@ export async function createService(input: ServiceInput): Promise<ServiceRecord>
   return service;
 }
 
+export async function deleteService(id: number): Promise<boolean> {
+  const request = await createRequest();
+  request.input('id', sql.Int, id);
+  const result = await request.query('DELETE FROM dbo.Services WHERE id = @id');
+  return (result.rowsAffected[0] ?? 0) > 0;
+}
+
 export async function updateService(id: number, input: ServiceInput): Promise<ServiceRecord | null> {
   const request = await createRequest();
   request.input('id', sql.Int, id);

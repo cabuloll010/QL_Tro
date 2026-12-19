@@ -21,10 +21,17 @@ import {
 } from '@/src/types';
 import { formatDateTime, getNotificationScopeLabel } from '@/src/utils/format';
 
+function getNotificationScope(item: NotificationItem): NotificationScope {
+  if (item.user_id !== null) return NotificationScope.TENANT;
+  if (item.building_id !== null) return NotificationScope.BUILDING;
+  return NotificationScope.ALL;
+}
+
 export function NotificationsPage() {
-  const { activeRole } = useAuth();
+  const { user } = useAuth();
   const toast = useToast();
-  const canSend = activeRole === UserRole.ADMIN || activeRole === UserRole.LANDLORD;
+  const canSend = user?.role === UserRole.ADMIN || user?.role === UserRole.LANDLORD;
+  const isLandlord = user?.role === UserRole.LANDLORD;
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
@@ -34,10 +41,10 @@ export function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
-  const [form, setForm] = useState<CreateNotificationPayload>({
+  const [form, setForm] = useState({
     title: '',
     content: '',
-    scope: NotificationScope.ALL,
+    scope: isLandlord ? NotificationScope.BUILDING : NotificationScope.ALL,
     building_id: '',
     tenant_id: '',
   });
@@ -86,26 +93,33 @@ export function NotificationsPage() {
       return;
     }
     if (form.scope === NotificationScope.TENANT && !form.tenant_id) {
-      toast.error('Chưa chọn người thuê', 'Vui lòng chọn hoặc nhập mã người thuê.');
+      toast.error('Chưa chọn người thuê', 'Vui lòng chọn người thuê nhận thông báo.');
+      return;
+    }
+    if (isLandlord && form.scope === NotificationScope.ALL) {
+      toast.error('Chưa chọn phạm vi', 'Chủ trọ cần gửi theo tòa nhà hoặc người thuê.');
       return;
     }
 
+    const payload: CreateNotificationPayload = {
+      title: form.title.trim(),
+      content: form.content.trim() || null,
+      ...(form.scope === NotificationScope.BUILDING
+        ? { building_id: Number(form.building_id) }
+        : {}),
+      ...(form.scope === NotificationScope.TENANT
+        ? { user_id: Number(form.tenant_id) }
+        : {}),
+    };
+
     setSending(true);
     try {
-      await notificationService.createNotification({
-        title: form.title.trim(),
-        content: form.content.trim(),
-        scope: form.scope,
-        building_id:
-          form.scope === NotificationScope.BUILDING ? form.building_id : undefined,
-        tenant_id:
-          form.scope === NotificationScope.TENANT ? form.tenant_id : undefined,
-      });
+      await notificationService.createNotification(payload);
       toast.success('Đã gửi thông báo');
       setForm({
         title: '',
         content: '',
-        scope: NotificationScope.ALL,
+        scope: isLandlord ? NotificationScope.BUILDING : NotificationScope.ALL,
         building_id: '',
         tenant_id: '',
       });
@@ -117,7 +131,7 @@ export function NotificationsPage() {
     }
   };
 
-  const handleMarkAsRead = async (id: string) => {
+  const handleMarkAsRead = async (id: number) => {
     try {
       await notificationService.markAsRead(id);
       setNotifications((prev) =>
@@ -157,7 +171,9 @@ export function NotificationsPage() {
                 }
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600"
               >
-                <option value={NotificationScope.ALL}>Toàn bộ khu trọ</option>
+                {!isLandlord && (
+                  <option value={NotificationScope.ALL}>Toàn bộ khu trọ</option>
+                )}
                 <option value={NotificationScope.BUILDING}>Theo tòa nhà</option>
                 <option value={NotificationScope.TENANT}>Từng người thuê</option>
               </select>
@@ -213,7 +229,7 @@ export function NotificationsPage() {
                     <option value="">Chọn người thuê</option>
                     {tenants.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.full_name} ({t.phone})
+                        {t.full_name}{t.phone ? ` (${t.phone})` : ''}
                       </option>
                     ))}
                   </select>
@@ -336,14 +352,14 @@ export function NotificationsPage() {
               <li
                 key={note.id}
                 className={`p-5 transition-colors hover:bg-slate-50/70 ${
-                  note.is_read === false ? 'bg-emerald-50/25' : ''
+                  !note.is_read ? 'bg-emerald-50/25' : ''
                 }`}
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-medium text-emerald-700">
-                        {getNotificationScopeLabel(note.scope)}
+                        {getNotificationScopeLabel(getNotificationScope(note))}
                       </span>
                       {note.building_name && (
                         <>
@@ -351,10 +367,10 @@ export function NotificationsPage() {
                           <span>{note.building_name}</span>
                         </>
                       )}
-                      {note.tenant_name && (
+                      {note.user_name && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>{note.tenant_name}</span>
+                          <span>{note.user_name}</span>
                         </>
                       )}
                       <span aria-hidden="true">·</span>
@@ -364,11 +380,11 @@ export function NotificationsPage() {
                       {note.title}
                     </h3>
                     <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-600">
-                      {note.content}
+                      {note.content || ''}
                     </p>
                   </div>
 
-                  {note.is_read === false && (
+                  {!note.is_read && (
                     <button
                       type="button"
                       onClick={() => void handleMarkAsRead(note.id)}

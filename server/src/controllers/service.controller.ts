@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   createServiceForUser,
+  deleteServiceForUser,
   listServices,
   updateServiceForUser,
 } from '../services/service.service.js';
@@ -47,4 +48,11 @@ export const updateServiceController = asyncHandler(async (req: Request, res: Re
   const id = parseIdParam(req);
   const service = await updateServiceForUser(user, id, req.body);
   res.json(service);
+});
+
+export const deleteServiceController = asyncHandler(async (req: Request, res: Response) => {
+  const user = getAuthUser(req);
+  const id = parseIdParam(req);
+  await deleteServiceForUser(user, id);
+  res.status(204).send();
 });

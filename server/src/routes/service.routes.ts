@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createServiceController,
   createServiceSchema,
+  deleteServiceController,
   listServicesController,
   listServicesQuerySchema,
   updateServiceController,
@@ -17,5 +18,6 @@ router.use(requireAuth);
 router.get('/', validateQuery(listServicesQuerySchema), listServicesController);
 router.post('/', requireRole('ADMIN', 'LANDLORD'), validateBody(createServiceSchema), createServiceController);
 router.put('/:id', requireRole('ADMIN', 'LANDLORD'), validateBody(updateServiceSchema), updateServiceController);
+router.delete('/:id', requireRole('ADMIN', 'LANDLORD'), deleteServiceController);
 
 export default router;

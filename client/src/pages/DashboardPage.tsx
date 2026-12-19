@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -10,153 +10,19 @@ import {
   Send,
   TrendingUp,
   Wallet,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { EmptyState, ErrorState } from '@/src/components/ui/States';
 import { getErrorMessage } from '@/src/services/api';
 import { dashboardService } from '@/src/services/dashboard.service';
-import type {
-  AssistantMessage,
-  DashboardSummary,
-  MonthlyRevenuePoint,
-} from '@/src/types';
+import type { AssistantMessage, DashboardAlert, DashboardSummary } from '@/src/types';
 import {
-  formatCompactCurrency,
   formatCurrency,
   formatDate,
   formatNumber,
   getCurrentBillingMonth,
 } from '@/src/utils/format';
-
-function RevenueBarChart({ data }: { data: MonthlyRevenuePoint[] }) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-
-  if (data.length === 0) {
-    return (
-      <div className="flex h-60 items-center justify-center text-sm text-slate-500">
-        Chưa có dữ liệu doanh thu 6 tháng gần nhất.
-      </div>
-    );
-  }
-
-  const chartHeight = 220;
-  const chartWidth = 640;
-  const paddingTop = 20;
-  const paddingBottom = 34;
-  const paddingLeft = 58;
-  const paddingRight = 18;
-  const innerWidth = chartWidth - paddingLeft - paddingRight;
-  const innerHeight = chartHeight - paddingTop - paddingBottom;
-
-  const maxValue = Math.max(...data.map((d) => d.revenue), 1);
-  const roundedMax = Math.ceil((maxValue * 1.15) / 1_000_000) * 1_000_000 || maxValue;
-  const gridSteps = [0, 0.25, 0.5, 0.75, 1];
-
-  const slotWidth = innerWidth / data.length;
-  const barWidth = Math.min(44, Math.max(20, slotWidth * 0.52));
-
-  return (
-    <div className="relative w-full">
-      <svg
-        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-        className="h-60 w-full overflow-visible"
-        role="img"
-        aria-label="Biểu đồ cột doanh thu 6 tháng gần nhất"
-      >
-        {gridSteps.map((step) => {
-          const y = paddingTop + innerHeight * (1 - step);
-          const value = roundedMax * step;
-          return (
-            <g key={step}>
-              <line
-                x1={paddingLeft}
-                x2={chartWidth - paddingRight}
-                y1={y}
-                y2={y}
-                stroke="#e2e8f0"
-                strokeDasharray={step === 0 ? undefined : '4 4'}
-                strokeWidth="1"
-              />
-              <text
-                x={paddingLeft - 10}
-                y={y + 4}
-                textAnchor="end"
-                className="fill-slate-400 font-mono text-[10px]"
-              >
-                {formatCompactCurrency(value)}
-              </text>
-            </g>
-          );
-        })}
-
-        {data.map((point, index) => {
-          const ratio = Math.max(0, Math.min(1, point.revenue / roundedMax));
-          const barHeight = Math.max(ratio * innerHeight, point.revenue > 0 ? 4 : 0);
-          const x = paddingLeft + index * slotWidth + (slotWidth - barWidth) / 2;
-          const y = paddingTop + innerHeight - barHeight;
-          const isHovered = hoveredIndex === index;
-
-          return (
-            <g
-              key={point.month}
-              onMouseEnter={() => setHoveredIndex(index)}
-              onMouseLeave={() => setHoveredIndex(null)}
-              onFocus={() => setHoveredIndex(index)}
-              onBlur={() => setHoveredIndex(null)}
-              tabIndex={0}
-              className="cursor-pointer outline-none"
-            >
-              <rect
-                x={paddingLeft + index * slotWidth}
-                y={paddingTop}
-                width={slotWidth}
-                height={innerHeight}
-                fill="transparent"
-              />
-              <rect
-                x={x}
-                y={y}
-                width={barWidth}
-                height={barHeight}
-                rx={5}
-                fill={isHovered ? '#047857' : '#059669'}
-                className="transition-colors duration-150"
-              />
-              <text
-                x={x + barWidth / 2}
-                y={chartHeight - 10}
-                textAnchor="middle"
-                className={`font-mono text-[11px] ${
-                  isHovered ? 'fill-slate-900 font-semibold' : 'fill-slate-500'
-                }`}
-              >
-                {point.month}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-
-      {hoveredIndex !== null && data[hoveredIndex] && (
-        <div className="pointer-events-none mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-          <span className="font-mono font-medium text-slate-700">
-            Kỳ {data[hoveredIndex].month}
-          </span>
-          <div className="flex items-center gap-4 font-mono tabular-nums">
-            <span className="text-emerald-700">
-              Doanh thu: <strong>{formatCurrency(data[hoveredIndex].revenue)}</strong>
-            </span>
-            {data[hoveredIndex].debt !== undefined && (
-              <span className="text-amber-700">
-                Công nợ: <strong>{formatCurrency(data[hoveredIndex].debt)}</strong>
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 const SUGGESTED_QUESTIONS = [
   'Phòng nào đang quá hạn thanh toán tháng này?',
@@ -165,7 +31,6 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 export function DashboardPage() {
-  const [billingMonth, setBillingMonth] = useState(getCurrentBillingMonth());
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -180,7 +45,7 @@ export function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await dashboardService.getSummary(billingMonth);
+      const data = await dashboardService.getSummary();
       setSummary(data);
     } catch (err) {
       setError(err);
@@ -188,7 +53,7 @@ export function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [billingMonth]);
+  }, []);
 
   useEffect(() => {
     void loadSummary();
@@ -210,32 +75,54 @@ export function DashboardPage() {
     setAsking(true);
 
     try {
-      const response = await dashboardService.askAssistant({
-        question: trimmed,
-        context_month: billingMonth,
-      });
+      const response = await dashboardService.askAssistant({ question: trimmed });
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
           content: response.answer,
-          timestamp: response.generated_at || new Date().toISOString(),
+          timestamp: new Date().toISOString(),
         },
       ]);
     } catch (err) {
       setAssistantError(
-        getErrorMessage(err, 'Không thể gửi câu hỏi tới /api/dashboard/assistant.')
+        getErrorMessage(err, 'Không thể gửi câu hỏi tới trợ lý AI.')
       );
     } finally {
       setAsking(false);
     }
   };
 
-  const occupancyRate =
-    summary && summary.total_rooms > 0
-      ? Math.round((summary.occupied_rooms / summary.total_rooms) * 100)
-      : 0;
+  const alerts = useMemo<DashboardAlert[]>(() => {
+    if (!summary) return [];
+    const items: DashboardAlert[] = [];
+    summary.expiring_contracts.forEach((contract) => {
+      items.push({
+        id: `expiring-${contract.id}`,
+        type: 'EXPIRING_CONTRACT',
+        title: `Hợp đồng phòng ${contract.room_code} sắp hết hạn`,
+        description: `${contract.tenant_name} · ${contract.building_name} · hết hạn ${formatDate(contract.end_date)}`,
+        room_code: contract.room_code,
+        severity: contract.days_remaining <= 7 ? 'CRITICAL' : 'WARNING',
+        metric: `Còn ${contract.days_remaining} ngày`,
+        date: contract.end_date,
+      });
+    });
+    if (summary.utility_anomalies > 0) {
+      items.push({
+        id: 'utility-anomalies',
+        type: 'UTILITY_ANOMALY',
+        title: 'Chỉ số điện nước bất thường',
+        description: `${summary.utility_anomalies} bản ghi tiêu thụ điện/nước tăng hơn 30% so với kỳ trước.`,
+        severity: 'WARNING',
+        metric: `${summary.utility_anomalies} bản ghi`,
+      });
+    }
+    return items;
+  }, [summary]);
+
+  const currentMonth = summary?.current_month || getCurrentBillingMonth();
 
   return (
     <div className="space-y-6">
@@ -247,13 +134,9 @@ export function DashboardPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <input
-            type="month"
-            value={billingMonth}
-            onChange={(e) => setBillingMonth(e.target.value)}
-            aria-label="Chọn kỳ báo cáo"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-700 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
-          />
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-700">
+            Kỳ {currentMonth}
+          </span>
           <button
             type="button"
             onClick={() => void loadSummary()}
@@ -303,7 +186,7 @@ export function DashboardPage() {
                 {formatNumber(summary.total_rooms)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Toàn bộ phòng đang quản lý
+                Trống {summary.available_rooms} · Bảo trì {summary.maintenance_rooms}
               </p>
             </div>
 
@@ -316,7 +199,7 @@ export function DashboardPage() {
                 {formatNumber(summary.occupied_rooms)}
               </p>
               <p className="mt-1 text-xs text-sky-700 font-medium tabular-nums">
-                Tỷ lệ lấp đầy {occupancyRate}%
+                Tỷ lệ lấp đầy {summary.occupancy_rate}%
               </p>
             </div>
 
@@ -329,7 +212,7 @@ export function DashboardPage() {
                 {formatCurrency(summary.monthly_revenue)}
               </p>
               <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
-                Kỳ {billingMonth}
+                Kỳ {summary.current_month}
               </p>
             </div>
 
@@ -339,7 +222,7 @@ export function DashboardPage() {
                 <Wallet className="h-4 w-4 text-amber-600" />
               </div>
               <p className="mt-3 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
-                {formatCurrency(summary.total_debt)}
+                {formatCurrency(summary.outstanding_debt)}
               </p>
               <p className="mt-1 text-xs text-amber-700 font-medium">
                 Khoản chưa thu hồi
@@ -347,21 +230,61 @@ export function DashboardPage() {
             </div>
           </div>
 
-          {/* Chart & Alerts */}
+          {/* Operations & Alerts */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
             <section className="rounded-lg border border-slate-200 bg-white p-5 xl:col-span-2">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    Doanh thu 6 tháng gần nhất
+                    Tình hình vận hành
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Rê chuột vào từng cột để xem chi tiết số tiền thu được.
+                    Số liệu thực tế theo phạm vi quản lý của bạn trong kỳ {summary.current_month}.
                   </p>
                 </div>
-                <span className="font-mono text-xs text-slate-400">Đơn vị: VND</span>
               </div>
-              <RevenueBarChart data={summary.revenue_history || []} />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-4">
+                  <div className="flex items-center justify-between text-emerald-700">
+                    <span className="text-sm font-medium">Phòng trống</span>
+                    <Home className="h-4 w-4" />
+                  </div>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                    {formatNumber(summary.available_rooms)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Sẵn sàng cho thuê</p>
+                </div>
+                <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+                  <div className="flex items-center justify-between text-amber-700">
+                    <span className="text-sm font-medium">Phòng bảo trì</span>
+                    <Wrench className="h-4 w-4" />
+                  </div>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                    {formatNumber(summary.maintenance_rooms)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Đang sửa chữa</p>
+                </div>
+                <div className="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
+                  <div className="flex items-center justify-between text-sky-700">
+                    <span className="text-sm font-medium">Sự cố đang mở</span>
+                    <Wrench className="h-4 w-4" />
+                  </div>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                    {formatNumber(summary.open_incidents)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Chờ tiếp nhận xử lý</p>
+                </div>
+                <div className="rounded-lg border border-red-200 bg-red-50/40 p-4">
+                  <div className="flex items-center justify-between text-red-700">
+                    <span className="text-sm font-medium">Điện nước bất thường</span>
+                    <Zap className="h-4 w-4" />
+                  </div>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                    {formatNumber(summary.utility_anomalies)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Bản ghi tăng hơn 30%</p>
+                </div>
+              </div>
             </section>
 
             <section className="rounded-lg border border-slate-200 bg-white p-5">
@@ -370,17 +293,17 @@ export function DashboardPage() {
                   Cảnh báo cần xử lý
                 </h2>
                 <span className="font-mono text-xs text-slate-500 tabular-nums">
-                  {summary.alerts?.length || 0} mục
+                  {alerts.length} mục
                 </span>
               </div>
 
-              {!summary.alerts || summary.alerts.length === 0 ? (
+              {alerts.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                   Hiện chưa có cảnh báo nào.
                 </div>
               ) : (
                 <ul className="divide-y divide-slate-100">
-                  {summary.alerts.map((alert) => {
+                  {alerts.map((alert) => {
                     const isCritical = alert.severity === 'CRITICAL';
                     const Icon =
                       alert.type === 'UTILITY_ANOMALY'
@@ -436,7 +359,7 @@ export function DashboardPage() {
         </>
       )}
 
-      {/* AI Assistant Box (always visible so user can inspect and test /api/dashboard/assistant) */}
+      {/* AI Assistant Box */}
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -480,7 +403,7 @@ export function DashboardPage() {
                   }`}
                 >
                   <div
-                    className={`max-w-xl rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${
+                    className={`max-w-xl whitespace-pre-line rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${
                       msg.role === 'user'
                         ? 'bg-emerald-600 text-white'
                         : 'border border-slate-200 bg-slate-50 text-slate-800'

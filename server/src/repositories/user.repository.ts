@@ -1,5 +1,6 @@
 import { getPool, sql } from '../config/db.js';
 import type { PublicUser, Role } from '../types/auth.js';
+import { toLikePattern } from '../utils/sql.js';
 
 export interface UserRecord extends PublicUser {
   password_hash: string;
@@ -61,4 +62,34 @@ export async function createUser(input: CreateUserInput): Promise<UserRecord> {
 export function toPublicUser(user: UserRecord): PublicUser {
   const { password_hash: _passwordHash, ...publicUser } = user;
   return publicUser;
+}
+
+export interface TenantSummaryRecord {
+  id: number;
+  username: string;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+export async function findTenants(search?: string): Promise<TenantSummaryRecord[]> {
+  const pool = await getPool();
+  const request = pool.request();
+  const conditions = [`role = N'TENANT'`, 'is_active = 1'];
+  if (search) {
+    request.input('search', sql.NVarChar(200), toLikePattern(search));
+    conditions.push(`(
+      username LIKE @search ESCAPE '\\'
+      OR full_name LIKE @search ESCAPE '\\'
+      OR phone LIKE @search ESCAPE '\\'
+      OR email LIKE @search ESCAPE '\\'
+    )`);
+  }
+  const result = await request.query(`
+    SELECT id, username, full_name, phone, email
+    FROM dbo.Users
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY full_name, id
+  `);
+  return result.recordset;
 }

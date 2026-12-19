@@ -1,36 +1,33 @@
 import { api, setAuthToken } from '@/src/services/api';
-import type { AuthResponse, LoginPayload, RegisterPayload, User } from '@/src/types';
+import type {
+  AuthResponse,
+  LoginPayload,
+  RegisterPayload,
+  RegisterResponse,
+  User,
+} from '@/src/types';
 
 export const authService = {
   async login(payload: LoginPayload): Promise<AuthResponse> {
     const response = await api.post<AuthResponse>('/auth/login', payload, {
       skipAuth: true,
     });
-    if (response?.access_token) {
-      setAuthToken(response.access_token);
-    }
+    setAuthToken(response.token);
     return response;
   },
 
-  async register(payload: RegisterPayload): Promise<AuthResponse> {
-    const response = await api.post<AuthResponse>('/auth/register', payload, {
+  async register(payload: RegisterPayload): Promise<RegisterResponse> {
+    return api.post<RegisterResponse>('/auth/register', payload, {
       skipAuth: true,
     });
-    if (response?.access_token) {
-      setAuthToken(response.access_token);
-    }
-    return response;
   },
 
   async getCurrentUser(): Promise<User> {
-    return api.get<User>('/auth/me');
+    const response = await api.get<{ user: User }>('/auth/me');
+    return response.user;
   },
 
   async logout(): Promise<void> {
-    try {
-      await api.post<void>('/auth/logout');
-    } finally {
-      setAuthToken(null);
-    }
+    setAuthToken(null);
   },
 };

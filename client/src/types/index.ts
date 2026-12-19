@@ -13,8 +13,7 @@ export enum RoomStatus {
 export enum ContractStatus {
   ACTIVE = 'ACTIVE',
   EXPIRING = 'EXPIRING',
-  EXPIRED = 'EXPIRED',
-  TERMINATED = 'TERMINATED',
+  ENDED = 'ENDED',
 }
 
 export enum InvoiceStatus {
@@ -32,7 +31,6 @@ export enum IncidentPriority {
   LOW = 'LOW',
   MEDIUM = 'MEDIUM',
   HIGH = 'HIGH',
-  URGENT = 'URGENT',
 }
 
 export enum IncidentStatus {
@@ -48,12 +46,14 @@ export enum NotificationScope {
 }
 
 export interface User {
-  id: string;
+  id: number;
   username: string;
   full_name: string;
-  phone: string;
-  email: string;
+  phone: string | null;
+  email: string | null;
+  cccd?: string | null;
   role: UserRole;
+  is_active?: boolean;
   created_at?: string;
 }
 
@@ -66,138 +66,136 @@ export interface RegisterPayload {
   username: string;
   password: string;
   full_name: string;
-  phone: string;
-  email: string;
+  phone?: string;
+  email?: string;
+  cccd?: string;
 }
 
 export interface AuthResponse {
-  access_token: string;
-  token_type?: string;
+  token: string;
+  user: User;
+}
+
+export interface RegisterResponse {
   user: User;
 }
 
 export interface Building {
-  id: string;
+  id: number;
   name: string;
   address: string;
+  owner_id?: number;
+  owner_name?: string;
   total_floors: number;
-  total_rooms?: number;
-  occupied_rooms?: number;
+  created_at?: string;
 }
 
 export interface CreateBuildingPayload {
   name: string;
   address: string;
   total_floors: number;
+  owner_id?: number;
 }
 
 export interface Room {
-  id: string;
-  building_id: string;
+  id: number;
+  building_id: number;
   building_name?: string;
   floor: number;
-  code: string;
-  area?: number;
+  room_code: string;
   price: number;
-  capacity?: number;
+  area?: number | null;
+  max_occupants?: number;
   status: RoomStatus;
-  tenant_name?: string | null;
-  note?: string | null;
+  description?: string | null;
 }
 
 export interface RoomPayload {
-  building_id: string;
+  building_id: number;
   floor: number;
-  code: string;
-  area?: number;
+  room_code: string;
   price: number;
-  capacity?: number;
+  area?: number | null;
+  max_occupants?: number;
   status: RoomStatus;
-  note?: string;
+  description?: string | null;
 }
 
 export interface TenantSummary {
-  id: string;
-  full_name: string;
-  phone: string;
-  email: string;
+  id: number;
   username?: string;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
 }
 
 export interface Contract {
-  id: string;
-  room_id: string;
+  id: number;
+  room_id: number;
   room_code?: string;
+  building_id?: number;
   building_name?: string;
-  tenant_id: string;
+  tenant_id: number;
   tenant_name?: string;
-  tenant_phone?: string;
+  tenant_username?: string;
   start_date: string;
   end_date: string;
   deposit: number;
   monthly_rent: number;
   status: ContractStatus;
-  notes?: string | null;
+  created_at?: string;
 }
 
 export interface CreateContractPayload {
-  room_id: string;
-  tenant_id: string;
+  room_id: number;
+  tenant_id: number;
   start_date: string;
   end_date: string;
   deposit: number;
   monthly_rent: number;
-  notes?: string;
 }
 
 export interface RenewContractPayload {
-  new_end_date: string;
-  new_monthly_rent?: number;
-}
-
-export interface TerminateContractPayload {
-  termination_date: string;
-  reason?: string;
-  refund_deposit?: number;
+  end_date: string;
 }
 
 export interface ServiceConfig {
-  id: string;
+  id: number;
+  building_id: number;
+  building_name?: string;
   name: string;
-  code?: string;
   unit: string;
   unit_price: number;
-  is_active: boolean;
-  description?: string;
+  is_mandatory: boolean;
 }
 
 export interface ServiceConfigPayload {
+  building_id: number;
   name: string;
   unit: string;
   unit_price: number;
-  is_active?: boolean;
-  description?: string;
+  is_mandatory?: boolean;
 }
 
 export interface UtilityReading {
-  id: string;
-  room_id: string;
+  id: number;
+  room_id: number;
   room_code?: string;
+  building_id?: number;
   building_name?: string;
-  billing_month: string; // YYYY-MM
+  billing_month: string;
   electric_old: number;
   electric_new: number;
   water_old: number;
   water_new: number;
-  electric_usage?: number;
-  water_usage?: number;
+  electric_consumption?: number;
+  water_consumption?: number;
   is_anomaly: boolean;
-  anomaly_reason?: string | null;
   recorded_at?: string;
 }
 
 export interface CreateUtilityReadingPayload {
-  room_id: string;
+  room_id: number;
   billing_month: string;
   electric_old: number;
   electric_new: number;
@@ -206,22 +204,19 @@ export interface CreateUtilityReadingPayload {
 }
 
 export interface PaymentRecord {
-  id: string;
-  invoice_id: string;
+  id: number;
+  invoice_id: number;
   amount: number;
   method: PaymentMethod;
-  paid_at: string;
   note?: string | null;
+  paid_at: string;
+  confirmed_by?: number | null;
+  confirmed_by_name?: string | null;
 }
 
 export interface Invoice {
-  id: string;
-  invoice_code?: string;
-  room_id: string;
-  room_code?: string;
-  building_name?: string;
-  tenant_id?: string;
-  tenant_name?: string;
+  id: number;
+  contract_id: number;
   billing_month: string;
   room_fee: number;
   electric_fee: number;
@@ -230,14 +225,27 @@ export interface Invoice {
   total_amount: number;
   paid_amount: number;
   status: InvoiceStatus;
-  due_date?: string;
-  issued_at?: string;
-  payments?: PaymentRecord[];
+  due_date?: string | null;
+  created_at?: string;
+  room_id: number;
+  room_code?: string;
+  building_id?: number;
+  building_name?: string;
+  tenant_id?: number;
+  tenant_name?: string;
+  tenant_username?: string;
 }
 
 export interface GenerateInvoicesPayload {
   billing_month: string;
-  building_id?: string;
+  building_id?: number;
+}
+
+export interface GenerateInvoicesResponse {
+  billing_month: string;
+  created_count: number;
+  skipped_count: number;
+  invoices: Invoice[];
 }
 
 export interface RecordPaymentPayload {
@@ -247,53 +255,47 @@ export interface RecordPaymentPayload {
 }
 
 export interface Incident {
-  id: string;
-  room_id?: string;
+  id: number;
+  room_id: number;
   room_code?: string;
+  building_id?: number;
   building_name?: string;
-  reporter_name?: string;
+  tenant_id?: number;
+  tenant_name?: string;
+  tenant_username?: string;
   title: string;
-  description: string;
+  description: string | null;
   priority: IncidentPriority;
   status: IncidentStatus;
   created_at: string;
-  updated_at?: string;
+  resolved_at?: string | null;
 }
 
 export interface CreateIncidentPayload {
-  room_id?: string;
+  room_id: number;
   title: string;
-  description: string;
-  priority: IncidentPriority;
+  description?: string | null;
+  priority?: IncidentPriority;
+  tenant_id?: number;
 }
 
 export interface NotificationItem {
-  id: string;
-  title: string;
-  content: string;
-  scope: NotificationScope;
-  building_id?: string | null;
+  id: number;
+  user_id: number | null;
+  user_name?: string | null;
+  building_id: number | null;
   building_name?: string | null;
-  tenant_id?: string | null;
-  tenant_name?: string | null;
-  sender_name?: string | null;
+  title: string;
+  content: string | null;
+  is_read: boolean;
   created_at: string;
-  is_read?: boolean;
 }
 
 export interface CreateNotificationPayload {
   title: string;
-  content: string;
-  scope: NotificationScope;
-  building_id?: string;
-  tenant_id?: string;
-}
-
-export interface MonthlyRevenuePoint {
-  month: string; // e.g. "2026-07" or "T7/2026"
-  revenue: number;
-  collected?: number;
-  debt?: number;
+  content?: string | null;
+  user_id?: number;
+  building_id?: number;
 }
 
 export interface DashboardAlert {
@@ -307,13 +309,84 @@ export interface DashboardAlert {
   date?: string;
 }
 
+export interface ExpiringContract {
+  id: number;
+  room_id: number;
+  room_code: string;
+  building_id: number;
+  building_name: string;
+  tenant_id: number;
+  tenant_name: string;
+  start_date: string;
+  end_date: string;
+  monthly_rent: number;
+  status: ContractStatus;
+  days_remaining: number;
+}
+
 export interface DashboardSummary {
+  current_month: string;
   total_rooms: number;
   occupied_rooms: number;
+  available_rooms: number;
+  maintenance_rooms: number;
+  occupancy_rate: number;
   monthly_revenue: number;
-  total_debt: number;
-  revenue_history: MonthlyRevenuePoint[];
-  alerts: DashboardAlert[];
+  outstanding_debt: number;
+  open_incidents: number;
+  utility_anomalies: number;
+  expiring_contracts: ExpiringContract[];
+}
+
+export interface AssistantAvailableRoom {
+  id: number;
+  room_code: string;
+  building_id: number;
+  building_name: string;
+  floor: number;
+  price: number;
+  area?: number | null;
+  max_occupants: number;
+}
+
+export interface AssistantOverdueInvoice {
+  id: number;
+  billing_month: string;
+  room_code: string;
+  building_name: string;
+  tenant_name: string;
+  total_amount: number;
+  paid_amount: number;
+  outstanding_amount: number;
+  due_date?: string | null;
+  status: InvoiceStatus | string;
+}
+
+export interface AssistantAnomalyReading {
+  id: number;
+  room_code: string;
+  building_name: string;
+  billing_month: string;
+  electric_consumption: number;
+  water_consumption: number;
+}
+
+export interface AssistantOpenIncident {
+  id: number;
+  room_code: string;
+  building_name: string;
+  title: string;
+  priority: IncidentPriority | string;
+  status: IncidentStatus | string;
+  created_at: string;
+}
+
+export interface AssistantData {
+  summary: DashboardSummary;
+  available_rooms: AssistantAvailableRoom[];
+  overdue_invoices: AssistantOverdueInvoice[];
+  utility_anomalies: AssistantAnomalyReading[];
+  open_incidents: AssistantOpenIncident[];
 }
 
 export interface AssistantMessage {
@@ -325,13 +398,12 @@ export interface AssistantMessage {
 
 export interface AssistantQueryPayload {
   question: string;
-  context_month?: string;
 }
 
 export interface AssistantQueryResponse {
   answer: string;
-  sources?: string[];
-  generated_at?: string;
+  used_ai: boolean;
+  data: AssistantData;
 }
 
 export interface MyRoomOverview {

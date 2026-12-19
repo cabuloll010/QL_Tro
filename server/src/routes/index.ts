@@ -10,6 +10,7 @@ import invoiceRoutes from './invoice.routes.js';
 import notificationRoutes from './notification.routes.js';
 import roomRoutes from './room.routes.js';
 import serviceRoutes from './service.routes.js';
+import tenantRoutes from './tenant.routes.js';
 import utilityRoutes from './utility.routes.js';
 
 const router = Router();
@@ -19,6 +20,7 @@ router.use('/auth', authRoutes);
 router.use('/buildings', buildingRoutes);
 router.use('/rooms', roomRoutes);
 router.use('/services', serviceRoutes);
+router.use('/tenants', tenantRoutes);
 router.use('/contracts', contractRoutes);
 router.use('/utilities', utilityRoutes);
 router.use('/invoices', invoiceRoutes);

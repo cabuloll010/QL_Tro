@@ -1,6 +1,7 @@
 import { findBuildingById } from '../repositories/building.repository.js';
 import {
   createService,
+  deleteService,
   findServiceById,
   findServicesForUser,
   updateService,
@@ -81,4 +82,16 @@ export async function updateServiceForUser(
     throw new HttpError(404, 'Service not found');
   }
   return updated;
+}
+
+export async function deleteServiceForUser(user: AuthUser, id: number): Promise<void> {
+  const existing = await findServiceById(id);
+  if (!existing) {
+    throw new HttpError(404, 'Service not found');
+  }
+  assertCanAccessOwner(user, existing.owner_id);
+  const deleted = await deleteService(id);
+  if (!deleted) {
+    throw new HttpError(404, 'Service not found');
+  }
 }

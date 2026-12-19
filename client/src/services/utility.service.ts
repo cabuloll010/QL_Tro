@@ -14,8 +14,10 @@ export interface UtilityReadingFilterParams {
 }
 
 export const utilityService = {
-  async getServices(): Promise<ServiceConfig[]> {
-    return api.get<ServiceConfig[]>('/services');
+  async getServices(buildingId?: string): Promise<ServiceConfig[]> {
+    return api.get<ServiceConfig[]>('/services', {
+      building_id: buildingId || undefined,
+    });
   },
 
   async createService(payload: ServiceConfigPayload): Promise<ServiceConfig> {
@@ -23,26 +25,31 @@ export const utilityService = {
   },
 
   async updateService(
-    id: string,
+    id: number,
     payload: Partial<ServiceConfigPayload>
   ): Promise<ServiceConfig> {
     return api.put<ServiceConfig>(`/services/${id}`, payload);
   },
 
-  async deleteService(id: string): Promise<void> {
+  async deleteService(id: number): Promise<void> {
     return api.delete<void>(`/services/${id}`);
   },
 
   async getReadings(params?: UtilityReadingFilterParams): Promise<UtilityReading[]> {
-    return api.get<UtilityReading[]>('/utilities/readings', {
-      billing_month: params?.billing_month,
-      building_id: params?.building_id,
-      room_id: params?.room_id,
-      anomaly_only: params?.anomaly_only ? true : undefined,
+    let readings = await api.get<UtilityReading[]>('/utilities', {
+      month: params?.billing_month || undefined,
+      building_id: params?.building_id || undefined,
     });
+    if (params?.room_id) {
+      readings = readings.filter((item) => String(item.room_id) === String(params.room_id));
+    }
+    if (params?.anomaly_only) {
+      readings = readings.filter((item) => item.is_anomaly);
+    }
+    return readings;
   },
 
   async recordReading(payload: CreateUtilityReadingPayload): Promise<UtilityReading> {
-    return api.post<UtilityReading>('/utilities/readings', payload);
+    return api.post<UtilityReading>('/utilities', payload);
   },
 };

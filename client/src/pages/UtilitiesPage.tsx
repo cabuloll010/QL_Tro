@@ -19,6 +19,7 @@ import { getErrorMessage } from '@/src/services/api';
 import { roomService } from '@/src/services/room.service';
 import { utilityService } from '@/src/services/utility.service';
 import type {
+  Building,
   CreateUtilityReadingPayload,
   Room,
   ServiceConfig,
@@ -41,6 +42,7 @@ export function UtilitiesPage() {
   const [services, setServices] = useState<ServiceConfig[]>([]);
   const [readings, setReadings] = useState<UtilityReading[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [buildings, setBuildings] = useState<Building[]>([]);
 
   const [servicesLoading, setServicesLoading] = useState(true);
   const [servicesError, setServicesError] = useState<unknown>(null);
@@ -49,7 +51,7 @@ export function UtilitiesPage() {
   const [readingsError, setReadingsError] = useState<unknown>(null);
 
   // Reading form
-  const [readingForm, setReadingForm] = useState<CreateUtilityReadingPayload>({
+  const [readingForm, setReadingForm] = useState({
     room_id: '',
     billing_month: getCurrentBillingMonth(),
     electric_old: 0,
@@ -62,12 +64,12 @@ export function UtilitiesPage() {
   // Service modal
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceConfig | null>(null);
-  const [serviceForm, setServiceForm] = useState<ServiceConfigPayload>({
+  const [serviceForm, setServiceForm] = useState({
+    building_id: '',
     name: '',
     unit: 'kWh',
     unit_price: 0,
-    is_active: true,
-    description: '',
+    is_mandatory: false,
   });
   const [savingService, setSavingService] = useState(false);
   const [deletingService, setDeletingService] = useState<ServiceConfig | null>(null);
@@ -109,6 +111,10 @@ export function UtilitiesPage() {
       .getRooms()
       .then((list) => setRooms(list))
       .catch(() => setRooms([]));
+    roomService
+      .getBuildings()
+      .then((list) => setBuildings(list))
+      .catch(() => setBuildings([]));
   }, [loadServices]);
 
   useEffect(() => {
@@ -120,8 +126,8 @@ export function UtilitiesPage() {
 
   const handleRecordReading = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!readingForm.room_id.trim()) {
-      toast.error('Thiếu phòng', 'Vui lòng chọn hoặc nhập room_id.');
+    if (!readingForm.room_id) {
+      toast.error('Thiếu phòng', 'Vui lòng chọn phòng.');
       return;
     }
     if (readingForm.electric_new < readingForm.electric_old) {
@@ -133,13 +139,22 @@ export function UtilitiesPage() {
       return;
     }
 
+    const payload: CreateUtilityReadingPayload = {
+      room_id: Number(readingForm.room_id),
+      billing_month: readingForm.billing_month,
+      electric_old: readingForm.electric_old,
+      electric_new: readingForm.electric_new,
+      water_old: readingForm.water_old,
+      water_new: readingForm.water_new,
+    };
+
     setSubmittingReading(true);
     try {
-      const result = await utilityService.recordReading(readingForm);
+      const result = await utilityService.recordReading(payload);
       if (result.is_anomaly) {
         toast.error(
           'Cảnh báo tiêu thụ bất thường',
-          result.anomaly_reason || 'Sản lượng điện/nước tăng mạnh so với kỳ trước.'
+          'Sản lượng điện/nước tăng hơn 30% so với kỳ trước.'
         );
       } else {
         toast.success('Đã ghi chỉ số điện nước', `Kỳ ${formatBillingMonth(readingForm.billing_month)}.`);
@@ -155,11 +170,11 @@ export function UtilitiesPage() {
   const openCreateService = () => {
     setEditingService(null);
     setServiceForm({
+      building_id: buildings[0] ? String(buildings[0].id) : '',
       name: '',
       unit: 'tháng',
       unit_price: 0,
-      is_active: true,
-      description: '',
+      is_mandatory: false,
     });
     setServiceModalOpen(true);
   };
@@ -167,28 +182,39 @@ export function UtilitiesPage() {
   const openEditService = (svc: ServiceConfig) => {
     setEditingService(svc);
     setServiceForm({
+      building_id: String(svc.building_id),
       name: svc.name,
       unit: svc.unit,
       unit_price: svc.unit_price,
-      is_active: svc.is_active,
-      description: svc.description || '',
+      is_mandatory: svc.is_mandatory,
     });
     setServiceModalOpen(true);
   };
 
   const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!serviceForm.building_id) {
+      toast.error('Thiếu tòa nhà', 'Vui lòng chọn tòa nhà áp dụng dịch vụ.');
+      return;
+    }
     if (!serviceForm.name.trim() || !serviceForm.unit.trim()) {
       toast.error('Thiếu thông tin', 'Vui lòng nhập tên dịch vụ và đơn vị tính.');
       return;
     }
+    const payload: ServiceConfigPayload = {
+      building_id: Number(serviceForm.building_id),
+      name: serviceForm.name.trim(),
+      unit: serviceForm.unit.trim(),
+      unit_price: serviceForm.unit_price,
+      is_mandatory: serviceForm.is_mandatory,
+    };
     setSavingService(true);
     try {
       if (editingService) {
-        await utilityService.updateService(editingService.id, serviceForm);
+        await utilityService.updateService(editingService.id, payload);
         toast.success('Đã cập nhật đơn giá dịch vụ');
       } else {
-        await utilityService.createService(serviceForm);
+        await utilityService.createService(payload);
         toast.success('Đã thêm dịch vụ mới');
       }
       setServiceModalOpen(false);
@@ -285,8 +311,8 @@ export function UtilitiesPage() {
                   <tr key={svc.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
                       <p className="font-medium text-slate-900">{svc.name}</p>
-                      {svc.description && (
-                        <p className="text-xs text-slate-500">{svc.description}</p>
+                      {svc.building_name && (
+                        <p className="text-xs text-slate-500">{svc.building_name}</p>
                       )}
                     </td>
                     <td className="px-5 py-3 text-slate-600">{svc.unit}</td>
@@ -296,10 +322,10 @@ export function UtilitiesPage() {
                     <td className="px-5 py-3 text-xs font-medium">
                       <span
                         className={
-                          svc.is_active ? 'text-emerald-700' : 'text-slate-400'
+                          svc.is_mandatory ? 'text-emerald-700' : 'text-slate-500'
                         }
                       >
-                        {svc.is_active ? 'Đang áp dụng' : 'Tạm ngưng'}
+                        {svc.is_mandatory ? 'Bắt buộc' : 'Tùy chọn'}
                       </span>
                     </td>
                     <td className="px-5 py-3 text-right">
@@ -363,7 +389,7 @@ export function UtilitiesPage() {
                   <option value="">Chọn phòng</option>
                   {rooms.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.code} {r.building_name ? `· ${r.building_name}` : ''}
+                      {r.room_code} {r.building_name ? `· ${r.building_name}` : ''}
                     </option>
                   ))}
                 </select>
@@ -531,7 +557,7 @@ export function UtilitiesPage() {
             <ErrorState
               error={readingsError}
               title="Chưa tải được lịch sử chỉ số điện nước"
-              endpointHint="GET /api/utilities/readings"
+              endpointHint="GET /api/utilities"
               onRetry={() => void loadReadings()}
             />
           </div>
@@ -559,8 +585,8 @@ export function UtilitiesPage() {
               <tbody className="divide-y divide-slate-100">
                 {readings.map((row) => {
                   const eUsage =
-                    row.electric_usage ?? row.electric_new - row.electric_old;
-                  const wUsage = row.water_usage ?? row.water_new - row.water_old;
+                    row.electric_consumption ?? row.electric_new - row.electric_old;
+                  const wUsage = row.water_consumption ?? row.water_new - row.water_old;
                   return (
                     <tr
                       key={row.id}
@@ -617,6 +643,25 @@ export function UtilitiesPage() {
         <form onSubmit={handleSaveService} className="space-y-4">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
+              Tòa nhà áp dụng
+            </label>
+            <select
+              value={serviceForm.building_id}
+              onChange={(e) =>
+                setServiceForm((prev) => ({ ...prev, building_id: e.target.value }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600"
+            >
+              <option value="">Chọn tòa nhà</option>
+              {buildings.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
               Tên dịch vụ
             </label>
             <input
@@ -663,29 +708,16 @@ export function UtilitiesPage() {
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Mô tả
-            </label>
-            <textarea
-              rows={2}
-              value={serviceForm.description || ''}
-              onChange={(e) =>
-                setServiceForm((prev) => ({ ...prev, description: e.target.value }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-            />
-          </div>
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              checked={serviceForm.is_active ?? true}
+              checked={serviceForm.is_mandatory}
               onChange={(e) =>
-                setServiceForm((prev) => ({ ...prev, is_active: e.target.checked }))
+                setServiceForm((prev) => ({ ...prev, is_mandatory: e.target.checked }))
               }
               className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
             />
-            Đang áp dụng
+            Bắt buộc trong hóa đơn tháng
           </label>
           <div className="flex justify-end gap-2 pt-2">
             <button

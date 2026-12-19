@@ -105,10 +105,8 @@ export function getContractStatusLabel(status: ContractStatus): string {
       return 'Đang hiệu lực';
     case ContractStatus.EXPIRING:
       return 'Sắp hết hạn';
-    case ContractStatus.EXPIRED:
-      return 'Đã hết hạn';
-    case ContractStatus.TERMINATED:
-      return 'Đã thanh lý';
+    case ContractStatus.ENDED:
+      return 'Đã kết thúc';
   }
 }
 
@@ -140,8 +138,6 @@ export function getIncidentPriorityLabel(priority: IncidentPriority): string {
       return 'Trung bình';
     case IncidentPriority.HIGH:
       return 'Cao';
-    case IncidentPriority.URGENT:
-      return 'Khẩn cấp';
   }
 }
 

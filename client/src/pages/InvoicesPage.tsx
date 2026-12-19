@@ -33,9 +33,9 @@ import {
 } from '@/src/utils/format';
 
 export function InvoicesPage() {
-  const { activeRole } = useAuth();
+  const { user } = useAuth();
   const toast = useToast();
-  const isTenant = activeRole === UserRole.TENANT;
+  const isTenant = user?.role === UserRole.TENANT;
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
@@ -106,11 +106,11 @@ export function InvoicesPage() {
     try {
       const result = await invoiceService.generateMonthlyInvoices({
         billing_month: genForm.billing_month,
-        building_id: genForm.building_id || undefined,
+        building_id: genForm.building_id ? Number(genForm.building_id) : undefined,
       });
       toast.success(
         'Đã lập hóa đơn tháng',
-        `Đã khởi tạo ${result.created_count} hóa đơn cho kỳ ${formatBillingMonth(genForm.billing_month)}.`
+        `Đã tạo ${result.created_count} hóa đơn, bỏ qua ${result.skipped_count} hợp đồng đã có hóa đơn kỳ ${formatBillingMonth(genForm.billing_month)}.`
       );
       setGenerateOpen(false);
       await loadInvoices();
@@ -254,7 +254,7 @@ export function InvoicesPage() {
             <ErrorState
               error={error}
               title="Chưa tải được danh sách hóa đơn"
-              endpointHint={isTenant ? 'GET /api/invoices/my' : 'GET /api/invoices'}
+              endpointHint="GET /api/invoices"
               onRetry={() => void loadInvoices()}
             />
           </div>

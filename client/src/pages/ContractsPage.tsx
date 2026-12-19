@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarPlus,
   FileText,
@@ -31,15 +31,27 @@ import {
   getContractStatusLabel,
 } from '@/src/utils/format';
 
-const EMPTY_CONTRACT_FORM: CreateContractPayload = {
+interface ContractFormState {
+  room_id: string;
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  deposit: number;
+  monthly_rent: number;
+}
+
+const EMPTY_CONTRACT_FORM: ContractFormState = {
   room_id: '',
   tenant_id: '',
   start_date: '',
   end_date: '',
   deposit: 0,
   monthly_rent: 0,
-  notes: '',
 };
+
+function toDateInputValue(value: string): string {
+  return value ? value.slice(0, 10) : '';
+}
 
 export function ContractsPage() {
   const toast = useToast();
@@ -55,23 +67,15 @@ export function ContractsPage() {
 
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState<CreateContractPayload>(EMPTY_CONTRACT_FORM);
+  const [form, setForm] = useState<ContractFormState>(EMPTY_CONTRACT_FORM);
   const [submitting, setSubmitting] = useState(false);
 
   // Renew modal
   const [renewTarget, setRenewTarget] = useState<Contract | null>(null);
-  const [renewForm, setRenewForm] = useState({
-    new_end_date: '',
-    new_monthly_rent: 0,
-  });
+  const [renewForm, setRenewForm] = useState({ end_date: '' });
 
   // Terminate modal
   const [terminateTarget, setTerminateTarget] = useState<Contract | null>(null);
-  const [terminateForm, setTerminateForm] = useState({
-    termination_date: new Date().toISOString().slice(0, 10),
-    refund_deposit: 0,
-    reason: '',
-  });
 
   const loadContracts = useCallback(async () => {
     setLoading(true);
@@ -79,7 +83,6 @@ export function ContractsPage() {
     try {
       const list = await contractService.getContracts({
         status: statusFilter,
-        search,
       });
       setContracts(list);
     } catch (err) {
@@ -88,11 +91,21 @@ export function ContractsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, search]);
+  }, [statusFilter]);
 
   useEffect(() => {
     void loadContracts();
   }, [loadContracts]);
+
+  const filteredContracts = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    if (!keyword) return contracts;
+    return contracts.filter((item) =>
+      [item.room_code, item.tenant_name, item.tenant_username, item.building_name, item.room_id]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(keyword))
+    );
+  }, [contracts, search]);
 
   const loadFormOptions = async () => {
     try {
@@ -102,8 +115,8 @@ export function ContractsPage() {
       ]);
       setRooms(roomList);
       setTenants(tenantList);
-    } catch {
-      // Allow manual ID entry if options endpoint is not yet connected
+    } catch (err) {
+      toast.error('Không tải được dữ liệu biểu mẫu', getErrorMessage(err));
     }
   };
 
@@ -115,22 +128,29 @@ export function ContractsPage() {
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.room_id.trim() || !form.tenant_id.trim()) {
-      toast.error('Thiếu thông tin', 'Vui lòng chọn hoặc nhập room_id và tenant_id.');
+    if (!form.room_id || !form.tenant_id) {
+      toast.error('Thiếu thông tin', 'Vui lòng chọn phòng và người thuê.');
       return;
     }
     if (!form.start_date || !form.end_date) {
       toast.error('Thiếu ngày hợp đồng', 'Vui lòng chọn ngày bắt đầu và ngày kết thúc.');
       return;
     }
-    if (form.end_date < form.start_date) {
+    if (form.end_date <= form.start_date) {
       toast.error('Ngày không hợp lệ', 'Ngày kết thúc phải sau ngày bắt đầu.');
       return;
     }
 
     setSubmitting(true);
     try {
-      await contractService.createContract(form);
+      await contractService.createContract({
+        room_id: Number(form.room_id),
+        tenant_id: Number(form.tenant_id),
+        start_date: form.start_date,
+        end_date: form.end_date,
+        deposit: form.deposit,
+        monthly_rent: form.monthly_rent,
+      });
       toast.success('Đã lập hợp đồng mới');
       setCreateOpen(false);
       await loadContracts();
@@ -143,15 +163,14 @@ export function ContractsPage() {
 
   const handleRenewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renewTarget || !renewForm.new_end_date) {
+    if (!renewTarget || !renewForm.end_date) {
       toast.error('Thiếu ngày gia hạn', 'Vui lòng chọn ngày kết thúc mới.');
       return;
     }
     setSubmitting(true);
     try {
       await contractService.renewContract(renewTarget.id, {
-        new_end_date: renewForm.new_end_date,
-        new_monthly_rent: renewForm.new_monthly_rent || undefined,
+        end_date: renewForm.end_date,
       });
       toast.success('Đã gia hạn hợp đồng');
       setRenewTarget(null);
@@ -168,7 +187,7 @@ export function ContractsPage() {
     if (!terminateTarget) return;
     setSubmitting(true);
     try {
-      await contractService.terminateContract(terminateTarget.id, terminateForm);
+      await contractService.terminateContract(terminateTarget.id);
       toast.success('Đã thanh lý hợp đồng');
       setTerminateTarget(null);
       await loadContracts();
@@ -205,7 +224,7 @@ export function ContractsPage() {
                 { value: '', label: 'Tất cả' },
                 { value: ContractStatus.ACTIVE, label: 'Đang hiệu lực' },
                 { value: ContractStatus.EXPIRING, label: 'Sắp hết hạn' },
-                { value: ContractStatus.TERMINATED, label: 'Đã thanh lý' },
+                { value: ContractStatus.ENDED, label: 'Đã kết thúc' },
               ] as const
             ).map((item) => (
               <button
@@ -257,14 +276,18 @@ export function ContractsPage() {
               onRetry={() => void loadContracts()}
             />
           </div>
-        ) : contracts.length === 0 ? (
+        ) : filteredContracts.length === 0 ? (
           <div className="p-6">
             <EmptyState
               icon={<FileText className="h-5 w-5" />}
-              title="Chưa có hợp đồng thuê nào"
-              description="Bắt đầu bằng cách lập hợp đồng gắn phòng trọ với người thuê, kèm thời hạn, tiền cọc và giá thuê hàng tháng."
-              actionLabel="Lập hợp đồng mới"
-              onAction={openCreateModal}
+              title={contracts.length === 0 ? 'Chưa có hợp đồng thuê nào' : 'Không có hợp đồng phù hợp'}
+              description={
+                contracts.length === 0
+                  ? 'Bắt đầu bằng cách lập hợp đồng gắn phòng trọ với người thuê, kèm thời hạn, tiền cọc và giá thuê hàng tháng.'
+                  : 'Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái.'
+              }
+              actionLabel={contracts.length === 0 ? 'Lập hợp đồng mới' : undefined}
+              onAction={contracts.length === 0 ? openCreateModal : undefined}
             />
           </div>
         ) : (
@@ -282,10 +305,8 @@ export function ContractsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {contracts.map((contract) => {
-                  const canManage =
-                    contract.status !== ContractStatus.TERMINATED &&
-                    contract.status !== ContractStatus.EXPIRED;
+                {filteredContracts.map((contract) => {
+                  const canManage = contract.status !== ContractStatus.ENDED;
                   return (
                     <tr
                       key={contract.id}
@@ -305,9 +326,9 @@ export function ContractsPage() {
                         <p className="font-medium text-slate-900">
                           {contract.tenant_name || contract.tenant_id}
                         </p>
-                        {contract.tenant_phone && (
-                          <p className="font-mono text-xs text-slate-500 tabular-nums">
-                            {contract.tenant_phone}
+                        {contract.tenant_username && (
+                          <p className="font-mono text-xs text-slate-500">
+                            @{contract.tenant_username}
                           </p>
                         )}
                       </td>
@@ -327,9 +348,7 @@ export function ContractsPage() {
                               ? 'emerald'
                               : contract.status === ContractStatus.EXPIRING
                                 ? 'amber'
-                                : contract.status === ContractStatus.TERMINATED
-                                  ? 'slate'
-                                  : 'red'
+                                : 'slate'
                           }
                           icon={
                             contract.status === ContractStatus.EXPIRING
@@ -349,8 +368,7 @@ export function ContractsPage() {
                             onClick={() => {
                               setRenewTarget(contract);
                               setRenewForm({
-                                new_end_date: contract.end_date,
-                                new_monthly_rent: contract.monthly_rent,
+                                end_date: toDateInputValue(contract.end_date),
                               });
                             }}
                             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
@@ -363,11 +381,6 @@ export function ContractsPage() {
                             disabled={!canManage}
                             onClick={() => {
                               setTerminateTarget(contract);
-                              setTerminateForm({
-                                termination_date: new Date().toISOString().slice(0, 10),
-                                refund_deposit: contract.deposit,
-                                reason: '',
-                              });
                             }}
                             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 hover:border-red-200 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
                           >
@@ -402,7 +415,7 @@ export function ContractsPage() {
                 <select
                   value={form.room_id}
                   onChange={(e) => {
-                    const selected = rooms.find((r) => r.id === e.target.value);
+                    const selected = rooms.find((r) => String(r.id) === e.target.value);
                     setForm((prev) => ({
                       ...prev,
                       room_id: e.target.value,
@@ -414,7 +427,7 @@ export function ContractsPage() {
                   <option value="">Chọn phòng</option>
                   {rooms.map((room) => (
                     <option key={room.id} value={room.id}>
-                      {room.code} — {formatCurrency(room.price)}
+                      {room.room_code} — {formatCurrency(room.price)}
                     </option>
                   ))}
                 </select>
@@ -446,7 +459,7 @@ export function ContractsPage() {
                   <option value="">Chọn người thuê</option>
                   {tenants.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.full_name} ({t.phone})
+                      {t.full_name}{t.phone ? ` (${t.phone})` : ''}
                     </option>
                   ))}
                 </select>
@@ -532,19 +545,6 @@ export function ContractsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Ghi chú điều khoản
-            </label>
-            <textarea
-              rows={2}
-              value={form.notes || ''}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, notes: e.target.value }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-            />
-          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -579,27 +579,9 @@ export function ContractsPage() {
             </label>
             <input
               type="date"
-              value={renewForm.new_end_date}
+              value={renewForm.end_date}
               onChange={(e) =>
-                setRenewForm((prev) => ({ ...prev, new_end_date: e.target.value }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Giá thuê mới (tùy chọn)
-            </label>
-            <input
-              type="number"
-              min={0}
-              step={100000}
-              value={renewForm.new_monthly_rent}
-              onChange={(e) =>
-                setRenewForm((prev) => ({
-                  ...prev,
-                  new_monthly_rent: Number(e.target.value) || 0,
-                }))
+                setRenewForm((prev) => ({ ...prev, end_date: e.target.value }))
               }
               className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
             />
@@ -631,53 +613,13 @@ export function ContractsPage() {
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleTerminateSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Ngày thanh lý
-            </label>
-            <input
-              type="date"
-              value={terminateForm.termination_date}
-              onChange={(e) =>
-                setTerminateForm((prev) => ({
-                  ...prev,
-                  termination_date: e.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Tiền cọc hoàn trả (VND)
-            </label>
-            <input
-              type="number"
-              min={0}
-              step={100000}
-              value={terminateForm.refund_deposit}
-              onChange={(e) =>
-                setTerminateForm((prev) => ({
-                  ...prev,
-                  refund_deposit: Number(e.target.value) || 0,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Lý do thanh lý
-            </label>
-            <textarea
-              rows={2}
-              value={terminateForm.reason}
-              onChange={(e) =>
-                setTerminateForm((prev) => ({ ...prev, reason: e.target.value }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-            />
-          </div>
+          <p className="text-sm leading-relaxed text-slate-600">
+            Hợp đồng sẽ chuyển sang trạng thái đã kết thúc và phòng{' '}
+            <span className="font-mono font-semibold text-slate-900">
+              {terminateTarget?.room_code || ''}
+            </span>{' '}
+            sẽ được đưa về trạng thái trống.
+          </p>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

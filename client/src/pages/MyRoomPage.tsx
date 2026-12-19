@@ -94,7 +94,7 @@ export function MyRoomPage({
         <ErrorState
           error={error}
           title="Chưa tải được thông tin phòng của bạn"
-          endpointHint="GET /api/contracts/my"
+          endpointHint="GET /api/contracts · /api/invoices · /api/utilities"
           onRetry={() => void loadData()}
         />
       ) : !overview || (!overview.room && !overview.contract) ? (
@@ -115,7 +115,7 @@ export function MyRoomPage({
                 <DoorOpen className="h-4 w-4 text-emerald-600" />
               </div>
               <p className="mt-3 font-display text-2xl font-bold text-slate-900">
-                Phòng {overview.room?.code || overview.contract?.room_code || '—'}
+                Phòng {overview.room?.room_code || overview.contract?.room_code || '—'}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {overview.room?.building_name || overview.contract?.building_name || 'Khu trọ'}
@@ -354,7 +354,7 @@ export function MyRoomPage({
                         {note.title}
                       </p>
                       <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
-                        {note.content}
+                        {note.content || ''}
                       </p>
                       <p className="mt-1 font-mono text-[11px] text-slate-400">
                         {formatDate(note.created_at)}

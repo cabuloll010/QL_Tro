@@ -98,25 +98,14 @@ export function AppShell({
   onNavigate: (route: AppRoute) => void;
   children: React.ReactNode;
 }) {
-  const { user, activeRole, isPreviewMode, setPreviewRole, logout, exitPreviewMode } =
-    useAuth();
+  const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(activeRole));
+  const visibleItems = user ? NAV_ITEMS.filter((item) => item.roles.includes(user.role)) : [];
 
   const handleSelectNav = (route: AppRoute) => {
     onNavigate(route);
     setMobileMenuOpen(false);
-  };
-
-  const handleRoleSwitch = (role: UserRole) => {
-    setPreviewRole(role);
-    const allowed = NAV_ITEMS.filter((item) => item.roles.includes(role)).map(
-      (i) => i.id
-    );
-    if (!allowed.includes(activeRoute)) {
-      onNavigate(getDefaultRouteForRole(role));
-    }
   };
 
   const renderSidebarContent = () => (
@@ -161,27 +150,23 @@ export function AppShell({
       <div className="border-t border-slate-200 p-4">
         <div className="mb-3">
           <p className="truncate text-sm font-semibold text-slate-900">
-            {user ? user.full_name : 'Chế độ xem thử'}
+            {user ? user.full_name : ''}
           </p>
           <p className="truncate text-xs text-slate-500">
-            {getRoleLabel(activeRole)}
-            {user?.username ? ` · @${user.username}` : ' · Chưa đăng nhập'}
+            {user ? getRoleLabel(user.role) : ''}
+            {user?.username ? ` · @${user.username}` : ''}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => {
-            if (user) {
-              void logout();
-            } else {
-              exitPreviewMode();
-            }
+            void logout();
           }}
           className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
         >
           <LogOut className="h-3.5 w-3.5" />
-          {user ? 'Đăng xuất' : 'Về trang Đăng nhập'}
+          Đăng xuất
         </button>
       </div>
     </div>
@@ -229,7 +214,7 @@ export function AppShell({
             </button>
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden text-slate-400 sm:inline whitespace-nowrap">
-                {getRoleLabel(activeRole)}
+                {user ? getRoleLabel(user.role) : ''}
               </span>
               <span className="hidden text-slate-300 sm:inline" aria-hidden="true">
                 /
@@ -239,56 +224,7 @@ export function AppShell({
               </h1>
             </div>
           </div>
-
-          {isPreviewMode && !user && (
-            <div
-              className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 p-1"
-              role="group"
-              aria-label="Đổi vai trò xem thử giao diện"
-            >
-              {(
-                [
-                  { role: UserRole.ADMIN, label: 'Admin' },
-                  { role: UserRole.LANDLORD, label: 'Chủ trọ' },
-                  { role: UserRole.TENANT, label: 'Người thuê' },
-                ] as const
-              ).map((item) => {
-                const selected = activeRole === item.role;
-                return (
-                  <button
-                    key={item.role}
-                    type="button"
-                    onClick={() => handleRoleSwitch(item.role)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      selected
-                        ? 'bg-white text-emerald-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </header>
-
-        {isPreviewMode && !user && (
-          <div className="border-b border-amber-200/80 bg-amber-50/70 px-4 py-2 text-xs text-amber-900 sm:px-6 lg:px-8">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                Đang ở chế độ <strong>xem thử giao diện</strong> ({getRoleLabel(activeRole)}) · Các màn hình vẫn gọi REST API thật tại <code className="font-mono">/api/*</code> và không dùng dữ liệu giả.
-              </span>
-              <button
-                type="button"
-                onClick={exitPreviewMode}
-                className="font-medium text-amber-900 underline underline-offset-2 hover:text-amber-950 whitespace-nowrap"
-              >
-                Đăng nhập thật
-              </button>
-            </div>
-          </div>
-        )}
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}

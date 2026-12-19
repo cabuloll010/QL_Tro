@@ -48,15 +48,26 @@ const ROOM_STATUS_STYLE: Record<
   },
 };
 
-const EMPTY_ROOM_FORM: RoomPayload = {
+interface RoomFormState {
+  building_id: string;
+  floor: number;
+  room_code: string;
+  area?: number;
+  price: number;
+  max_occupants?: number;
+  status: RoomStatus;
+  description: string;
+}
+
+const EMPTY_ROOM_FORM: RoomFormState = {
   building_id: '',
   floor: 1,
-  code: '',
+  room_code: '',
   area: 25,
   price: 3500000,
-  capacity: 2,
+  max_occupants: 2,
   status: RoomStatus.AVAILABLE,
-  note: '',
+  description: '',
 };
 
 export function RoomsPage() {
@@ -74,7 +85,7 @@ export function RoomsPage() {
   // Room modal
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [roomForm, setRoomForm] = useState<RoomPayload>(EMPTY_ROOM_FORM);
+  const [roomForm, setRoomForm] = useState<RoomFormState>(EMPTY_ROOM_FORM);
   const [savingRoom, setSavingRoom] = useState(false);
 
   // Building modal
@@ -128,7 +139,7 @@ export function RoomsPage() {
       .sort(([a], [b]) => a - b)
       .map(([floor, list]) => ({
         floor,
-        rooms: [...list].sort((a, b) => a.code.localeCompare(b.code, 'vi')),
+        rooms: [...list].sort((a, b) => a.room_code.localeCompare(b.room_code, 'vi')),
       }));
   }, [rooms]);
 
@@ -150,7 +161,7 @@ export function RoomsPage() {
     setEditingRoom(null);
     setRoomForm({
       ...EMPTY_ROOM_FORM,
-      building_id: selectedBuildingId || buildings[0]?.id || '',
+      building_id: selectedBuildingId || (buildings[0] ? String(buildings[0].id) : ''),
     });
     setRoomModalOpen(true);
   };
@@ -158,43 +169,52 @@ export function RoomsPage() {
   const openEditRoom = (room: Room) => {
     setEditingRoom(room);
     setRoomForm({
-      building_id: room.building_id,
+      building_id: String(room.building_id),
       floor: room.floor,
-      code: room.code,
+      room_code: room.room_code,
       area: room.area ?? 25,
       price: room.price,
-      capacity: room.capacity ?? 2,
+      max_occupants: room.max_occupants ?? 2,
       status: room.status,
-      note: room.note || '',
+      description: room.description || '',
     });
     setRoomModalOpen(true);
   };
 
   const handleSaveRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!roomForm.code.trim()) {
+    if (!roomForm.building_id) {
+      toast.error('Thiếu tòa nhà', 'Vui lòng chọn tòa nhà cho phòng.');
+      return;
+    }
+    if (!roomForm.room_code.trim()) {
       toast.error('Thiếu mã phòng', 'Vui lòng nhập mã phòng (ví dụ: P101).');
       return;
     }
-    if (roomForm.price < 0 || roomForm.floor < 0) {
-      toast.error('Giá trị không hợp lệ', 'Tầng và giá thuê không được âm.');
+    if (roomForm.price < 0 || roomForm.floor < 1) {
+      toast.error('Giá trị không hợp lệ', 'Tầng phải từ 1 trở lên và giá thuê không được âm.');
       return;
     }
+
+    const payload: RoomPayload = {
+      building_id: Number(roomForm.building_id),
+      floor: roomForm.floor,
+      room_code: roomForm.room_code.trim(),
+      price: roomForm.price,
+      area: roomForm.area ?? null,
+      max_occupants: roomForm.max_occupants ?? 1,
+      status: roomForm.status,
+      description: roomForm.description.trim() || null,
+    };
 
     setSavingRoom(true);
     try {
       if (editingRoom) {
-        await roomService.updateRoom(editingRoom.id, {
-          ...roomForm,
-          code: roomForm.code.trim(),
-        });
-        toast.success('Đã cập nhật phòng', `Phòng ${roomForm.code.trim()} đã được lưu.`);
+        await roomService.updateRoom(editingRoom.id, payload);
+        toast.success('Đã cập nhật phòng', `Phòng ${payload.room_code} đã được lưu.`);
       } else {
-        await roomService.createRoom({
-          ...roomForm,
-          code: roomForm.code.trim(),
-        });
-        toast.success('Đã thêm phòng mới', `Đã tạo phòng ${roomForm.code.trim()}.`);
+        await roomService.createRoom(payload);
+        toast.success('Đã thêm phòng mới', `Đã tạo phòng ${payload.room_code}.`);
       }
       setRoomModalOpen(false);
       await loadData();
@@ -210,7 +230,7 @@ export function RoomsPage() {
     setDeleting(true);
     try {
       await roomService.deleteRoom(deletingRoom.id);
-      toast.success('Đã xóa phòng', `Phòng ${deletingRoom.code} đã được xóa.`);
+      toast.success('Đã xóa phòng', `Phòng ${deletingRoom.room_code} đã được xóa.`);
       setDeletingRoom(null);
       await loadData();
     } catch (err) {
@@ -272,7 +292,7 @@ export function RoomsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm mã phòng, tên khách..."
+              placeholder="Tìm mã phòng, mô tả..."
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
             />
           </div>
@@ -407,7 +427,7 @@ export function RoomsPage() {
                       <div>
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="font-mono text-base font-semibold text-slate-900">
-                            {room.code}
+                            {room.room_code}
                           </h3>
                           <span
                             className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap ${style.labelClass}`}
@@ -428,13 +448,11 @@ export function RoomsPage() {
                         <p className="mt-1.5 text-xs text-slate-600">
                           {room.building_name || 'Khu trọ'}
                           {room.area ? ` · ${room.area} m²` : ''}
-                          {room.capacity ? ` · Tối đa ${room.capacity} người` : ''}
+                          {room.max_occupants ? ` · Tối đa ${room.max_occupants} người` : ''}
                         </p>
 
                         <p className="mt-2 text-xs text-slate-700">
-                          {room.tenant_name
-                            ? `Người thuê: ${room.tenant_name}`
-                            : room.note || 'Sẵn sàng đón khách mới'}
+                          {room.description || 'Sẵn sàng đón khách mới'}
                         </p>
                       </div>
 
@@ -451,7 +469,7 @@ export function RoomsPage() {
                           type="button"
                           onClick={() => setDeletingRoom(room)}
                           className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white p-1.5 text-slate-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                          aria-label={`Xóa phòng ${room.code}`}
+                          aria-label={`Xóa phòng ${room.room_code}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -468,7 +486,7 @@ export function RoomsPage() {
       {/* Create / Edit Room Modal */}
       <Modal
         open={roomModalOpen}
-        title={editingRoom ? `Sửa thông tin phòng ${editingRoom.code}` : 'Thêm phòng mới'}
+        title={editingRoom ? `Sửa thông tin phòng ${editingRoom.room_code}` : 'Thêm phòng mới'}
         description="Cập nhật mã phòng, tầng, giá thuê và trạng thái hiển thị trên sơ đồ."
         onClose={() => setRoomModalOpen(false)}
       >
@@ -500,9 +518,9 @@ export function RoomsPage() {
               </label>
               <input
                 type="text"
-                value={roomForm.code}
+                value={roomForm.room_code}
                 onChange={(e) =>
-                  setRoomForm((prev) => ({ ...prev, code: e.target.value }))
+                  setRoomForm((prev) => ({ ...prev, room_code: e.target.value }))
                 }
                 placeholder="P101"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
@@ -514,7 +532,7 @@ export function RoomsPage() {
               </label>
               <input
                 type="number"
-                min={0}
+                min={1}
                 value={roomForm.floor}
                 onChange={(e) =>
                   setRoomForm((prev) => ({
@@ -570,11 +588,11 @@ export function RoomsPage() {
               <input
                 type="number"
                 min={1}
-                value={roomForm.capacity ?? ''}
+                value={roomForm.max_occupants ?? ''}
                 onChange={(e) =>
                   setRoomForm((prev) => ({
                     ...prev,
-                    capacity: Number(e.target.value) || undefined,
+                    max_occupants: Number(e.target.value) || undefined,
                   }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
@@ -608,9 +626,9 @@ export function RoomsPage() {
             </label>
             <textarea
               rows={2}
-              value={roomForm.note || ''}
+              value={roomForm.description}
               onChange={(e) =>
-                setRoomForm((prev) => ({ ...prev, note: e.target.value }))
+                setRoomForm((prev) => ({ ...prev, description: e.target.value }))
               }
               placeholder="Nội thất đi kèm, hướng ban công..."
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
@@ -711,7 +729,7 @@ export function RoomsPage() {
       <ConfirmDialog
         open={Boolean(deletingRoom)}
         title="Xác nhận xóa phòng"
-        message={`Bạn có chắc muốn xóa phòng ${deletingRoom?.code || ''}? Thao tác này không thể hoàn tác nếu backend thực thi xóa vĩnh viễn.`}
+        message={`Bạn có chắc muốn xóa phòng ${deletingRoom?.room_code || ''}? Thao tác này không thể hoàn tác nếu backend thực thi xóa vĩnh viễn.`}
         confirmLabel="Xóa phòng"
         destructive
         loading={deleting}
