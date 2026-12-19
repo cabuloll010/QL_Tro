@@ -19,6 +19,15 @@ export interface ServiceInput {
   is_mandatory: boolean;
 }
 
+export interface ServiceForBilling {
+  id: number;
+  building_id: number;
+  name: string;
+  unit: string;
+  unit_price: number;
+  is_mandatory: boolean;
+}
+
 export interface ServiceWithOwner extends ServiceRecord {
   owner_id: number;
 }
@@ -56,6 +65,21 @@ export async function findServicesForUser(
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const result = await request.query(`${serviceSelect} ${where} ORDER BY b.name, s.name, s.id`);
+  return result.recordset;
+}
+
+export async function findServicesForBilling(
+  buildingId: number,
+  transaction?: sql.Transaction,
+): Promise<ServiceForBilling[]> {
+  const request = await createRequest(transaction);
+  request.input('buildingId', sql.Int, buildingId);
+  const result = await request.query(`
+    SELECT id, building_id, name, unit, unit_price, is_mandatory
+    FROM dbo.Services
+    WHERE building_id = @buildingId
+    ORDER BY id
+  `);
   return result.recordset;
 }
 
