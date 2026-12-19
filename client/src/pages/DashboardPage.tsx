@@ -1,23 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
-  Bot,
   CalendarClock,
   DoorClosed,
   Home,
-  Loader2,
   RefreshCw,
-  Send,
   TrendingUp,
   Wallet,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { EmptyState, ErrorState } from '@/src/components/ui/States';
-import { getErrorMessage } from '@/src/services/api';
 import { dashboardService } from '@/src/services/dashboard.service';
-import type { AssistantMessage, DashboardAlert, DashboardSummary } from '@/src/types';
+import type { DashboardAlert, DashboardSummary } from '@/src/types';
 import {
   formatBillingMonth,
   formatCurrency,
@@ -26,22 +22,10 @@ import {
   getCurrentBillingMonth,
 } from '@/src/utils/format';
 
-const SUGGESTED_QUESTIONS = [
-  'Phòng nào đang quá hạn thanh toán tháng này?',
-  'Tóm tắt các phòng có điện nước tăng bất thường >30%.',
-  'Hợp đồng nào sắp hết hạn trong 30 ngày tới?',
-];
-
 export function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
-
-  // Assistant state
-  const [messages, setMessages] = useState<AssistantMessage[]>([]);
-  const [question, setQuestion] = useState('');
-  const [asking, setAsking] = useState(false);
-  const [assistantError, setAssistantError] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -60,41 +44,6 @@ export function DashboardPage() {
   useEffect(() => {
     void loadSummary();
   }, [loadSummary]);
-
-  const handleAsk = async (rawQuestion?: string) => {
-    const trimmed = (rawQuestion ?? question).trim();
-    if (!trimmed || asking) return;
-
-    setAssistantError(null);
-    const userMsg: AssistantMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      content: trimmed,
-      timestamp: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    setQuestion('');
-    setAsking(true);
-
-    try {
-      const response = await dashboardService.askAssistant({ question: trimmed });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          content: response.answer,
-          timestamp: new Date().toISOString(),
-        },
-      ]);
-    } catch (err) {
-      setAssistantError(
-        getErrorMessage(err, 'Không thể gửi câu hỏi tới trợ lý AI.')
-      );
-    } finally {
-      setAsking(false);
-    }
-  };
 
   const alerts = useMemo<DashboardAlert[]>(() => {
     if (!summary) return [];
@@ -545,101 +494,6 @@ export function DashboardPage() {
           </div>
         </>
       )}
-
-      {/* AI Assistant Box */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-              <Bot className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Trợ lý AI</h2>
-              <p className="text-xs text-slate-500">
-                Đặt câu hỏi về doanh thu, công nợ hoặc điện nước bất thường.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5">
-          {messages.length === 0 ? (
-            <div className="mb-4">
-              <p className="text-xs text-slate-500">Gợi ý câu hỏi nhanh:</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {SUGGESTED_QUESTIONS.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => void handleAsk(item)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-left text-xs text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="mb-4 max-h-72 space-y-3 overflow-y-auto pr-1">
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex ${
-                    msg.role === 'user' ? 'justify-end' : 'justify-start'
-                  }`}
-                >
-                  <div
-                    className={`max-w-xl whitespace-pre-line rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${
-                      msg.role === 'user'
-                        ? 'bg-emerald-600 text-white'
-                        : 'border border-slate-200 bg-slate-50 text-slate-800'
-                    }`}
-                  >
-                    {msg.content}
-                  </div>
-                </div>
-              ))}
-              {asking && (
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
-                  Đang chờ phản hồi từ máy chủ...
-                </div>
-              )}
-            </div>
-          )}
-
-          {assistantError && (
-            <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>{assistantError}</span>
-            </div>
-          )}
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleAsk();
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Nhập câu hỏi cho Trợ lý AI..."
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
-            />
-            <button
-              type="submit"
-              disabled={asking || !question.trim()}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Send className="h-4 w-4" />
-              Gửi
-            </button>
-          </form>
-        </div>
-      </section>
     </div>
   );
 }

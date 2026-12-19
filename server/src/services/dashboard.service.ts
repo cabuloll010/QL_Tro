@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env.js';
 import {
   findAnomalousReadings,
@@ -5,6 +6,7 @@ import {
   findExpiringContracts,
   findOpenIncidentList,
   findOverdueInvoices,
+  findUnpaidInvoices,
   getExpensesByMonthRange,
   getMonthlyExpenses,
   getMonthlyRevenue,
@@ -59,6 +61,7 @@ export interface AssistantData {
   };
   available_rooms: AvailableRoomRecord[];
   overdue_invoices: OverdueInvoiceRecord[];
+  unpaid_invoices: OverdueInvoiceRecord[];
   utility_anomalies: AnomalousReadingRecord[];
   open_incidents: OpenIncidentRecord[];
 }
@@ -182,68 +185,64 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
 function buildFallbackAnswer(data: AssistantData): string {
   const { summary } = data;
   const availableCodes = data.available_rooms.map((room) => room.room_code);
+  const expiringContracts = summary.expiring_contracts.map(
+    (contract) =>
+      `${contract.room_code} - ${contract.tenant_name} (còn ${contract.days_remaining} ngày)`,
+  );
+  const anomalousReadings = data.utility_anomalies.map(
+    (reading) =>
+      `${reading.room_code} (${reading.billing_month}: điện ${reading.electric_consumption}, nước ${reading.water_consumption})`,
+  );
+  const unpaidInvoices = data.unpaid_invoices.map(
+    (invoice) =>
+      `${invoice.room_code} - ${invoice.tenant_name} (${invoice.billing_month}, còn ${invoice.outstanding_amount})`,
+  );
   return [
     `Tóm tắt hiện tại (tháng ${summary.current_month}):`,
     `- Phòng: ${summary.occupied_rooms}/${summary.total_rooms} đang thuê (tỷ lệ lấp đầy ${summary.occupancy_rate}%), ${summary.available_rooms} phòng trống.`,
     `- Doanh thu tháng: ${summary.monthly_revenue}; chi phí: ${summary.monthly_expenses}; lợi nhuận: ${summary.monthly_profit}; công nợ còn lại: ${summary.outstanding_debt}.`,
+    `- Hóa đơn chưa thanh toán đủ: ${unpaidInvoices.length > 0 ? unpaidInvoices.join('; ') : 'không có'}.`,
     `- Nợ quá hạn: ${data.overdue_invoices.length} hóa đơn; sự cố đang mở: ${summary.open_incidents}; chỉ số điện nước bất thường: ${summary.utility_anomalies}.`,
-    `- Hợp đồng sắp hết hạn trong 30 ngày: ${summary.expiring_contracts.length}.`,
+    `- Điện nước tăng >30%: ${anomalousReadings.length > 0 ? anomalousReadings.join('; ') : 'không có'}.`,
+    `- Hợp đồng sắp hết hạn trong 30 ngày: ${expiringContracts.length > 0 ? expiringContracts.join('; ') : 'không có'}.`,
     `- Dự báo doanh thu tháng ${summary.revenue_forecast.month}: ${summary.revenue_forecast.predicted_revenue} (trung bình ${summary.revenue_forecast.based_on_months.length} tháng gần nhất có hóa đơn).`,
     availableCodes.length > 0 ? `- Phòng trống: ${availableCodes.join(', ')}.` : '- Hiện không có phòng trống.',
   ].join('\n');
 }
 
-async function callDeepSeek(question: string, data: AssistantData): Promise<string> {
-  const apiKey = env.deepseekApiKey?.trim();
+async function callGemini(question: string, data: AssistantData): Promise<string> {
+  const apiKey = env.geminiApiKey?.trim();
   if (!apiKey) {
-    throw new Error('DEEPSEEK_API_KEY is not configured');
+    throw new Error('GEMINI_API_KEY is not configured');
   }
 
-  const response = await fetch(env.deepseekApiUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: env.deepseekModel,
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  const response = await ai.models.generateContent({
+    model: 'gemini-3.5-flash-lite',
+    contents: `Câu hỏi: ${question}\n\nBối cảnh dữ liệu thực tế từ SQL Server (JSON):\n${JSON.stringify(data)}`,
+    config: {
+      systemInstruction:
+        'Bạn là Trợ lý AI quản lý nhà trọ. Chỉ sử dụng dữ liệu thực tế trong JSON được cung cấp, không bịa số liệu. Trả lời tự nhiên, ngắn gọn bằng tiếng Việt, nêu rõ số liệu và mã phòng liên quan.',
       temperature: 0.2,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Bạn là trợ lý quản lý nhà trọ. Chỉ sử dụng dữ liệu thực tế trong JSON được cung cấp, không bịa số liệu. Trả lời ngắn gọn bằng tiếng Việt, nêu rõ số liệu liên quan.',
-        },
-        {
-          role: 'user',
-          content: `Câu hỏi: ${question}\n\nDữ liệu thực tế (JSON):\n${JSON.stringify(data)}`,
-        },
-      ],
-    }),
-    signal: AbortSignal.timeout(20000),
+      abortSignal: AbortSignal.timeout(20000),
+    },
   });
 
-  if (!response.ok) {
-    throw new Error(`DeepSeek API returned status ${response.status}`);
-  }
-
-  const payload = (await response.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const content = payload.choices?.[0]?.message?.content?.trim();
+  const content = response.text?.trim();
   if (!content) {
-    throw new Error('DeepSeek API returned an empty response');
+    throw new Error('Gemini API returned an empty response');
   }
   return content;
 }
 
 export async function askAssistant(user: AuthUser, question: string): Promise<AssistantResult> {
   const ownerId = scopeOwnerId(user);
-  const [summary, availableRooms, overdueInvoices, anomalousReadings, openIncidents] =
+  const [summary, availableRooms, overdueInvoices, unpaidInvoices, anomalousReadings, openIncidents] =
     await Promise.all([
       getDashboardSummary(user),
       findAvailableRooms(ownerId),
       findOverdueInvoices(ownerId),
+      findUnpaidInvoices(ownerId),
       findAnomalousReadings(ownerId),
       findOpenIncidentList(ownerId),
     ]);
@@ -252,21 +251,22 @@ export async function askAssistant(user: AuthUser, question: string): Promise<As
     summary,
     available_rooms: availableRooms,
     overdue_invoices: overdueInvoices,
+    unpaid_invoices: unpaidInvoices,
     utility_anomalies: anomalousReadings,
     open_incidents: openIncidents,
   };
 
   const fallbackAnswer = buildFallbackAnswer(data);
 
-  if (!env.deepseekApiKey?.trim()) {
+  if (!env.geminiApiKey?.trim()) {
     return { answer: fallbackAnswer, used_ai: false, data };
   }
 
   try {
-    const answer = await callDeepSeek(question, data);
+    const answer = await callGemini(question, data);
     return { answer, used_ai: true, data };
   } catch (error) {
-    console.error('DeepSeek assistant call failed:', error instanceof Error ? error.message : error);
+    console.error('Gemini assistant call failed:', error instanceof Error ? error.message : error);
     return { answer: fallbackAnswer, used_ai: false, data };
   }
 }

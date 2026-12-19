@@ -62,11 +62,11 @@ Xem sơ đồ quan hệ đầy đủ tại `docs/ERD.md`.
 - `GET /api/notifications`, `POST /api/notifications`, `PATCH /api/notifications/:id/read`
 - `GET /api/expenses?month=&building_id=`, `POST /api/expenses`, `PUT /api/expenses/:id`, `DELETE /api/expenses/:id` (`ADMIN`/`LANDLORD`)
 - `GET /api/dashboard/summary` (KPI phòng trống/đang thuê, doanh thu tháng, chi phí tháng, lợi nhuận = doanh thu - chi phí, công nợ, hợp đồng sắp hết hạn trong 30 ngày, cảnh báo điện nước bất thường, `revenue_history` 6 tháng và `revenue_forecast` tháng tới dựa trên trung bình tối đa 3 tháng gần nhất có hóa đơn)
-- `POST /api/dashboard/assistant` và `POST /api/ai/ask` (chỉ `ADMIN`/`LANDLORD`: nhận câu hỏi tự nhiên, query SQL lấy số liệu thật rồi gọi DeepSeek API trả lời ngắn gọn)
+- `POST /api/dashboard/assistant` và `POST /api/ai/ask` (chỉ `ADMIN`/`LANDLORD`: nhận câu hỏi tự nhiên, query SQL lấy số liệu thật rồi gọi Google Gemini API trả lời tự nhiên bằng tiếng Việt; thiếu key hoặc lỗi API thì fallback về tóm tắt từ DB)
 
 ## 5. Màn hình Frontend
 1. Đăng nhập / Đăng ký / Quên & Đặt lại mật khẩu (checklist 6 điều kiện mật khẩu real-time; luồng 2 bước email -> mã khôi phục + mật khẩu mới)
-2. Dashboard tổng quan (4 KPI + kết quả kinh doanh + biểu đồ doanh thu/chi phí 6 tháng + dự báo tháng tới + cảnh báo hợp đồng sắp hết hạn & điện nước tăng >30% + hộp chat Trợ lý AI)
+2. Dashboard tổng quan (4 KPI + kết quả kinh doanh + biểu đồ doanh thu/chi phí 6 tháng + dự báo tháng tới + cảnh báo hợp đồng sắp hết hạn & điện nước tăng >30% + widget Trợ lý AI nút tròn nổi góc dưới phải cho `ADMIN`/`LANDLORD`)
 3. Khu trọ & Sơ đồ phòng theo từng tầng (chuyển đổi Danh sách / Sơ đồ tầng, nhóm theo khu trọ và tầng, màu trạng thái AVAILABLE xanh / OCCUPIED cam / MAINTENANCE xám, lọc, thêm/sửa/xóa, modal tài sản phòng)
 4. Hợp đồng & Người thuê (lập, gia hạn, thanh lý)
 5. Dịch vụ & Ghi chỉ số điện nước theo tháng

@@ -274,6 +274,26 @@ export async function findOverdueInvoices(ownerId?: number): Promise<OverdueInvo
   return result.recordset;
 }
 
+export async function findUnpaidInvoices(ownerId?: number): Promise<OverdueInvoiceRecord[]> {
+  const request = await createRequest();
+  bindOwner(request, ownerId);
+  const result = await request.query(`
+    SELECT i.id, i.billing_month, r.room_code, b.name AS building_name, u.full_name AS tenant_name,
+           i.total_amount, i.paid_amount,
+           (i.total_amount - i.paid_amount) AS outstanding_amount,
+           i.due_date, i.status
+    FROM dbo.Invoices i
+    JOIN dbo.Contracts c ON c.id = i.contract_id
+    JOIN dbo.Rooms r ON r.id = c.room_id
+    JOIN dbo.Buildings b ON b.id = r.building_id
+    JOIN dbo.Users u ON u.id = c.tenant_id
+    WHERE i.status IN (N'UNPAID', N'PARTIAL')
+      AND (@ownerId IS NULL OR b.owner_id = @ownerId)
+    ORDER BY i.billing_month DESC, i.due_date, i.id
+  `);
+  return result.recordset;
+}
+
 export async function findOpenIncidentList(ownerId?: number): Promise<OpenIncidentRecord[]> {
   const request = await createRequest();
   bindOwner(request, ownerId);

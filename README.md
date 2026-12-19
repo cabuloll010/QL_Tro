@@ -9,7 +9,7 @@
 | Frontend (`client/`) | React 19, Vite, Tailwind CSS v4, TypeScript |
 | Backend (`server/`) | Node.js, Express, TypeScript, Zod, JWT, bcrypt, `mssql` |
 | Cơ sở dữ liệu | Microsoft SQL Server, database `QuanLyNhaTroDB` |
-| Tích hợp tùy chọn | DeepSeek API cho Trợ lý AI (không có key vẫn dùng câu trả lời tóm tắt từ dữ liệu thật) |
+| Tích hợp tùy chọn | Google Gemini API (`@google/genai`) cho Trợ lý AI (không có key hoặc lỗi API vẫn dùng câu trả lời tóm tắt từ dữ liệu thật) |
 
 ## Tính năng chính
 
@@ -74,10 +74,8 @@ DB_NAME=QuanLyNhaTroDB
 DB_USER=sa
 DB_PASSWORD=your_sql_password
 JWT_SECRET=your_jwt_secret_at_least_32_chars
-# Tùy chọn cho Trợ lý AI:
-# DEEPSEEK_API_KEY=...
-# DEEPSEEK_API_URL=https://api.deepseek.com/chat/completions
-# DEEPSEEK_MODEL=deepseek-chat
+# Tùy chọn cho Trợ lý AI (Google Gemini):
+# GEMINI_API_KEY=your_gemini_api_key
 ```
 
 Client mặc định gọi API qua proxy `/api` -> `http://localhost:3000` khi chạy `npm run dev`. Có thể đặt biến `VITE_API_BASE_URL` nếu deploy client/server khác origin.

@@ -491,6 +491,7 @@ export interface AssistantData {
   summary: DashboardSummary;
   available_rooms: AssistantAvailableRoom[];
   overdue_invoices: AssistantOverdueInvoice[];
+  unpaid_invoices: AssistantOverdueInvoice[];
   utility_anomalies: AssistantAnomalyReading[];
   open_incidents: AssistantOpenIncident[];
 }

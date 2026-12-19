@@ -13,6 +13,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { AiChatWidget } from '@/src/components/AiChatWidget';
 import { useAuth } from '@/src/context/AuthContext';
 import { UserRole, type AppRoute } from '@/src/types';
 import { getRoleLabel } from '@/src/utils/format';
@@ -238,6 +239,10 @@ export function AppShell({
           {children}
         </main>
       </div>
+
+      {user && (user.role === UserRole.ADMIN || user.role === UserRole.LANDLORD) && (
+        <AiChatWidget />
+      )}
     </div>
   );
 }
