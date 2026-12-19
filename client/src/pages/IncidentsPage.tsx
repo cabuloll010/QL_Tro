@@ -203,7 +203,6 @@ export function IncidentsPage() {
             <ErrorState
               error={error}
               title="Chưa tải được danh sách sự cố"
-              endpointHint="GET /api/incidents"
               onRetry={() => void loadIncidents()}
             />
           </div>
@@ -335,7 +334,7 @@ export function IncidentsPage() {
       <Modal
         open={createOpen}
         title="Gửi yêu cầu báo hỏng"
-        description="Thông tin được gửi tới POST /api/incidents."
+        description="Mô tả sự cố để ban quản lý xử lý kịp thời."
         onClose={() => setCreateOpen(false)}
         maxWidthClass="max-w-md"
       >

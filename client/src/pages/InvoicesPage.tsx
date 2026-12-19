@@ -330,7 +330,6 @@ export function InvoicesPage() {
             <ErrorState
               error={error}
               title="Chưa tải được danh sách hóa đơn"
-              endpointHint="GET /api/invoices"
               onRetry={() => void loadInvoices()}
             />
           </div>
@@ -451,7 +450,7 @@ export function InvoicesPage() {
       <Modal
         open={generateOpen}
         title="Lập hóa đơn tháng"
-        description="Gọi POST /api/invoices/generate để tự động tạo hóa đơn từ hợp đồng và chỉ số điện nước."
+        description="Tự động tạo hóa đơn từ hợp đồng và chỉ số điện nước."
         onClose={() => setGenerateOpen(false)}
         maxWidthClass="max-w-md"
       >

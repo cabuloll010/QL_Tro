@@ -314,7 +314,6 @@ export function RoomAssetsModal({
             <ErrorState
               error={error}
               title="Chưa tải được danh sách tài sản"
-              endpointHint="GET /api/rooms/:id/assets"
               onRetry={() => void loadAssets()}
             />
           ) : assets.length === 0 ? (

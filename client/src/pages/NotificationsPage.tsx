@@ -334,7 +334,6 @@ export function NotificationsPage() {
             <ErrorState
               error={error}
               title="Chưa tải được danh sách thông báo"
-              endpointHint="GET /api/notifications"
               onRetry={() => void loadNotifications()}
             />
           </div>

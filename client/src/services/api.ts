@@ -352,7 +352,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (!isJson) {
     throw new ApiError(
-      'Máy chủ chưa cấu hình route REST API tại /api/* (phản hồi không phải JSON).',
+      'Máy chủ trả về dữ liệu không hợp lệ. Vui lòng thử lại sau.',
       502,
       { isNetworkError: true }
     );

@@ -126,7 +126,6 @@ export function MyRoomPage({
         <ErrorState
           error={error}
           title="Chưa tải được thông tin phòng của bạn"
-          endpointHint="GET /api/contracts · /api/invoices · /api/utilities"
           onRetry={() => void loadData()}
         />
       ) : !overview || (!overview.room && !overview.contract) ? (
@@ -175,7 +174,6 @@ export function MyRoomPage({
               <ErrorState
                 error={availableError}
                 title="Chưa tải được danh sách phòng trống"
-                endpointHint="GET /api/rooms/available"
                 onRetry={() => void loadAvailableRooms()}
               />
             ) : availableRooms.length === 0 ? (

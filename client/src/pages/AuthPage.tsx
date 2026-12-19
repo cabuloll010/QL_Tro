@@ -447,7 +447,7 @@ export function AuthPage({
           <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/20 pt-5 text-xs text-slate-200">
             <span>Phân quyền Admin · Chủ trọ · Người thuê</span>
             <span aria-hidden="true">·</span>
-            <span>Kết nối REST API tại /api/*</span>
+            <span>Hỗ trợ đa vai trò · Bảo mật dữ liệu</span>
           </div>
         </div>
       </div>

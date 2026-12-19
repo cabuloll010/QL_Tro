@@ -281,7 +281,6 @@ export function UtilitiesPage() {
             <ErrorState
               error={servicesError}
               title="Chưa tải được bảng đơn giá dịch vụ"
-              endpointHint="GET /api/services"
               onRetry={() => void loadServices()}
             />
           </div>
@@ -557,7 +556,6 @@ export function UtilitiesPage() {
             <ErrorState
               error={readingsError}
               title="Chưa tải được lịch sử chỉ số điện nước"
-              endpointHint="GET /api/utilities"
               onRetry={() => void loadReadings()}
             />
           </div>

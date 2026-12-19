@@ -103,19 +103,17 @@ export function EmptyState({
 
 export function ErrorState({
   error,
-  title = 'Chưa tải được dữ liệu từ API',
+  title = 'Chưa tải được dữ liệu',
   onRetry,
-  endpointHint,
 }: {
   error: unknown;
   title?: string;
   onRetry?: () => void;
-  endpointHint?: string;
 }) {
   const apiError = error instanceof ApiError ? error : null;
   const message =
     apiError?.message ||
-    (error instanceof Error ? error.message : 'Không thể kết nối tới máy chủ REST API.');
+    (error instanceof Error ? error.message : 'Không thể kết nối tới máy chủ.');
   const statusLabel =
     apiError && apiError.status > 0 ? `HTTP ${apiError.status}` : 'Lỗi kết nối';
 
@@ -130,7 +128,6 @@ export function ErrorState({
       </p>
       <p className="mt-2 font-mono text-xs text-slate-500 tabular-nums">
         {statusLabel}
-        {endpointHint ? ` · ${endpointHint}` : ''}
       </p>
       {onRetry && (
         <button

@@ -272,7 +272,6 @@ export function ContractsPage() {
             <ErrorState
               error={error}
               title="Chưa tải được danh sách hợp đồng"
-              endpointHint="GET /api/contracts"
               onRetry={() => void loadContracts()}
             />
           </div>
@@ -402,7 +401,7 @@ export function ContractsPage() {
       <Modal
         open={createOpen}
         title="Lập hợp đồng thuê mới"
-        description="Gửi yêu cầu tạo hợp đồng tới POST /api/contracts."
+        description="Nhập thông tin để lập hợp đồng thuê mới."
         onClose={() => setCreateOpen(false)}
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4">

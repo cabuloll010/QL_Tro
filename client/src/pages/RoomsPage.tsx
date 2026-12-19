@@ -464,7 +464,6 @@ export function RoomsPage() {
         <ErrorState
           error={error}
           title="Chưa tải được sơ đồ phòng"
-          endpointHint="GET /api/buildings · GET /api/rooms"
           onRetry={() => void loadData()}
         />
       ) : roomsByBuilding.length === 0 ? (

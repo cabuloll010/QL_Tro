@@ -243,7 +243,6 @@ export function ExpensesPage() {
             <ErrorState
               error={error}
               title="Chưa tải được danh sách chi phí"
-              endpointHint="GET /api/expenses"
               onRetry={() => void loadExpenses()}
             />
           </div>

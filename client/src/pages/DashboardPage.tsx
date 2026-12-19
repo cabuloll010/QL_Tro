@@ -170,14 +170,13 @@ export function DashboardPage() {
       ) : error ? (
         <ErrorState
           error={error}
-          title="Chưa kết nối được API tổng quan"
-          endpointHint="GET /api/dashboard/summary"
+          title="Chưa tải được dữ liệu tổng quan"
           onRetry={() => void loadSummary()}
         />
       ) : !summary ? (
         <EmptyState
           title="Chưa có dữ liệu tổng quan"
-          description="Khi backend trả dữ liệu cho kỳ báo cáo này, các chỉ số KPI và biểu đồ sẽ hiển thị tại đây."
+          description="Khi có dữ liệu cho kỳ báo cáo này, các chỉ số tổng quan và biểu đồ sẽ hiển thị tại đây."
           actionLabel="Tải lại"
           onAction={() => void loadSummary()}
         />
@@ -557,8 +556,7 @@ export function DashboardPage() {
             <div>
               <h2 className="text-base font-semibold text-slate-900">Trợ lý AI</h2>
               <p className="text-xs text-slate-500">
-                Đặt câu hỏi về doanh thu, công nợ hoặc điện nước bất thường ·{' '}
-                <span className="font-mono">POST /api/dashboard/assistant</span>
+                Đặt câu hỏi về doanh thu, công nợ hoặc điện nước bất thường.
               </p>
             </div>
           </div>
