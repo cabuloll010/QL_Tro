@@ -1,0 +1,64 @@
+import { getPool, sql } from '../config/db.js';
+import type { PublicUser, Role } from '../types/auth.js';
+
+export interface UserRecord extends PublicUser {
+  password_hash: string;
+}
+
+export interface CreateUserInput {
+  username: string;
+  password_hash: string;
+  full_name: string;
+  phone?: string | null;
+  email?: string | null;
+  cccd?: string | null;
+  role: Role;
+}
+
+const userColumns = `
+  id, username, password_hash, full_name, phone, email, cccd, role, is_active, created_at
+`;
+
+export async function findUserByUsername(username: string): Promise<UserRecord | null> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input('username', sql.NVarChar(100), username)
+    .query(`SELECT ${userColumns} FROM dbo.Users WHERE username = @username`);
+  return result.recordset[0] ?? null;
+}
+
+export async function findUserById(id: number): Promise<UserRecord | null> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input('id', sql.Int, id)
+    .query(`SELECT ${userColumns} FROM dbo.Users WHERE id = @id`);
+  return result.recordset[0] ?? null;
+}
+
+export async function createUser(input: CreateUserInput): Promise<UserRecord> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input('username', sql.NVarChar(100), input.username)
+    .input('password_hash', sql.NVarChar(255), input.password_hash)
+    .input('full_name', sql.NVarChar(150), input.full_name)
+    .input('phone', sql.NVarChar(30), input.phone ?? null)
+    .input('email', sql.NVarChar(150), input.email ?? null)
+    .input('cccd', sql.NVarChar(30), input.cccd ?? null)
+    .input('role', sql.NVarChar(20), input.role)
+    .query(`
+      INSERT INTO dbo.Users (username, password_hash, full_name, phone, email, cccd, role)
+      OUTPUT INSERTED.id, INSERTED.username, INSERTED.password_hash, INSERTED.full_name,
+               INSERTED.phone, INSERTED.email, INSERTED.cccd, INSERTED.role,
+               INSERTED.is_active, INSERTED.created_at
+      VALUES (@username, @password_hash, @full_name, @phone, @email, @cccd, @role)
+    `);
+  return result.recordset[0];
+}
+
+export function toPublicUser(user: UserRecord): PublicUser {
+  const { password_hash: _passwordHash, ...publicUser } = user;
+  return publicUser;
+}
