@@ -220,3 +220,27 @@ BEGIN
   );
 END
 GO
+
+IF OBJECT_ID(N'dbo.PasswordResetTokens', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.PasswordResetTokens (
+    id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash NVARCHAR(64) NOT NULL,
+    expires_at DATETIME2 NOT NULL,
+    used_at DATETIME2 NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PasswordResetTokens_created_at DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_PasswordResetTokens_Users FOREIGN KEY (user_id) REFERENCES dbo.Users(id)
+  );
+END
+GO
+
+IF NOT EXISTS (
+  SELECT 1 FROM sys.indexes
+  WHERE name = N'IX_PasswordResetTokens_user_id'
+    AND object_id = OBJECT_ID(N'dbo.PasswordResetTokens')
+)
+BEGIN
+  CREATE INDEX IX_PasswordResetTokens_user_id ON dbo.PasswordResetTokens(user_id);
+END
+GO

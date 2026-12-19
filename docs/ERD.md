@@ -1,6 +1,6 @@
 # ERD — QuanLyNhaTroDB
 
-Sơ đồ quan hệ thực thể của 12 bảng hiện có trong `server/db/init.sql`. Khóa ngoại nullable được ghi chú `"NULL"`; các giá trị enum được mô tả trong comment của cột.
+Sơ đồ quan hệ thực thể của 13 bảng hiện có trong `server/db/init.sql`. Khóa ngoại nullable được ghi chú `"NULL"`; các giá trị enum được mô tả trong comment của cột.
 
 ```mermaid
 erDiagram
@@ -10,6 +10,7 @@ erDiagram
     Users ||--o{ Notifications : "nhận (user_id, NULL = toàn cục)"
     Users ||--o{ Payments : "xác nhận (confirmed_by)"
     Users ||--o{ Expenses : "tạo (created_by)"
+    Users ||--o{ PasswordResetTokens : "tạo mã khôi phục (user_id)"
 
     Buildings ||--o{ Rooms : "có (building_id)"
     Buildings ||--o{ Services : "cung cấp (building_id)"
@@ -160,6 +161,15 @@ erDiagram
         nvarchar note "NULL"
         datetime2 created_at
     }
+
+    PasswordResetTokens {
+        int id PK
+        int user_id FK "-> Users.id"
+        nvarchar token_hash "SHA-256 của mã OTP 6 số"
+        datetime2 expires_at "hết hạn sau 15 phút"
+        datetime2 used_at "NULL nếu chưa sử dụng"
+        datetime2 created_at
+    }
 ```
 
 ## Ghi chú thiết kế
@@ -171,3 +181,4 @@ erDiagram
 - `Notifications.user_id` và `Notifications.building_id` để `NULL` cho thông báo toàn cục/theo tòa nhà; thông báo cá nhân gắn `user_id`.
 - `Expenses` dùng cho dashboard lợi nhuận: `Doanh thu (Invoices.paid_amount) − Chi phí (Expenses.amount) = Lợi nhuận`.
 - `RoomAssets` lưu tình trạng bàn giao tài sản phòng trong cột `asset_condition` (ánh xạ ra API field `condition`).
+- `PasswordResetTokens` lưu hash SHA-256 của mã khôi phục 6 số, có thời hạn 15 phút (`expires_at`), đánh dấu đã dùng bằng `used_at`; mỗi lần yêu cầu mã mới sẽ vô hiệu hóa các mã chưa dùng trước đó.

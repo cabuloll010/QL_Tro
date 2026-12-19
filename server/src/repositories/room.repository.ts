@@ -42,6 +42,13 @@ export interface RoomWithOwner {
   owner_id: number;
 }
 
+export interface AvailableRoomRecord extends RoomRecord {
+  building_address: string;
+  owner_name: string;
+  owner_phone: string | null;
+  owner_email: string | null;
+}
+
 const roomSelect = `
   SELECT r.id, r.building_id, b.name AS building_name, r.floor, r.room_code, r.price,
          r.area, r.max_occupants, r.status, r.description
@@ -82,6 +89,22 @@ export async function findRoomsForUser(userId: number, role: Role, filters: Room
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const result = await request.query(`${roomSelect} ${where} ORDER BY b.name, r.floor, r.room_code`);
+  return result.recordset;
+}
+
+export async function findAvailableRoomsWithOwner(): Promise<AvailableRoomRecord[]> {
+  const request = await createRequest();
+  const result = await request.query(`
+    SELECT r.id, r.building_id, b.name AS building_name, r.floor, r.room_code, r.price,
+           r.area, r.max_occupants, r.status, r.description,
+           b.address AS building_address, u.full_name AS owner_name,
+           u.phone AS owner_phone, u.email AS owner_email
+    FROM dbo.Rooms r
+    JOIN dbo.Buildings b ON b.id = r.building_id
+    JOIN dbo.Users u ON u.id = b.owner_id
+    WHERE r.status = N'AVAILABLE'
+    ORDER BY b.name, r.floor, r.room_code
+  `);
   return result.recordset;
 }
 

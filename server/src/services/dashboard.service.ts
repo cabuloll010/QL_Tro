@@ -5,10 +5,12 @@ import {
   findExpiringContracts,
   findOpenIncidentList,
   findOverdueInvoices,
+  getExpensesByMonthRange,
   getMonthlyExpenses,
   getMonthlyRevenue,
   getOpenIncidentsCount,
   getOutstandingDebt,
+  getRevenueByMonthRange,
   getRoomStats,
   getUtilityAnomalyCount,
   type AnomalousReadingRecord,
@@ -18,6 +20,20 @@ import {
   type OverdueInvoiceRecord,
 } from '../repositories/dashboard.repository.js';
 import type { AuthUser } from '../types/auth.js';
+
+export interface RevenueHistoryPoint {
+  month: string;
+  revenue: number;
+  expenses: number;
+  profit: number;
+}
+
+export interface RevenueForecast {
+  month: string;
+  predicted_revenue: number;
+  average_revenue: number;
+  based_on_months: string[];
+}
 
 export interface DashboardSummary {
   current_month: string;
@@ -33,6 +49,8 @@ export interface DashboardSummary {
   open_incidents: number;
   utility_anomalies: number;
   expiring_contracts: ExpiringContractRecord[];
+  revenue_history: RevenueHistoryPoint[];
+  revenue_forecast: RevenueForecast;
 }
 
 export interface AssistantData {
@@ -63,9 +81,27 @@ function scopeOwnerId(user: AuthUser): number | undefined {
   return user.role === 'LANDLORD' ? user.id : undefined;
 }
 
+function shiftBillingMonth(month: string, offset: number): string {
+  const year = Number(month.slice(0, 4));
+  const monthNumber = Number(month.slice(5, 7));
+  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthStartDate(month: string): Date {
+  const year = Number(month.slice(0, 4));
+  const monthNumber = Number(month.slice(5, 7));
+  return new Date(Date.UTC(year, monthNumber - 1, 1));
+}
+
 export async function getDashboardSummary(user: AuthUser): Promise<DashboardSummary> {
   const ownerId = scopeOwnerId(user);
   const month = currentMonth();
+  const historyMonths = Array.from({ length: 6 }, (_, index) =>
+    shiftBillingMonth(month, index - 5),
+  );
+  const startMonth = historyMonths[0] ?? month;
+  const endDate = monthStartDate(shiftBillingMonth(month, 1));
 
   const [
     roomStats,
@@ -75,6 +111,8 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
     openIncidents,
     utilityAnomalies,
     expiringContracts,
+    revenueRows,
+    expenseRows,
   ] = await Promise.all([
     getRoomStats(ownerId),
     getMonthlyRevenue(month, ownerId),
@@ -83,6 +121,8 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
     getOpenIncidentsCount(ownerId),
     getUtilityAnomalyCount(ownerId),
     findExpiringContracts(ownerId),
+    getRevenueByMonthRange(startMonth, month, ownerId),
+    getExpensesByMonthRange(monthStartDate(startMonth), endDate, ownerId),
   ]);
 
   const totalRooms = Number(roomStats.total_rooms);
@@ -90,6 +130,30 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
   const availableRooms = Number(roomStats.available_rooms);
   const maintenanceRooms = Number(roomStats.maintenance_rooms);
   const monthlyProfit = roundRate(monthlyRevenue - monthlyExpenses);
+
+  const revenueByMonth = new Map(
+    revenueRows.map((row) => [String(row.billing_month).trim(), Number(row.revenue)]),
+  );
+  const expensesByMonth = new Map(
+    expenseRows.map((row) => [String(row.billing_month).trim(), Number(row.expenses)]),
+  );
+  const revenueHistory: RevenueHistoryPoint[] = historyMonths.map((historyMonth) => {
+    const revenue = revenueByMonth.get(historyMonth) ?? 0;
+    const expenses = expensesByMonth.get(historyMonth) ?? 0;
+    return {
+      month: historyMonth,
+      revenue,
+      expenses,
+      profit: roundRate(revenue - expenses),
+    };
+  });
+  const forecastBasis = revenueHistory.filter((point) => point.revenue > 0).slice(-3);
+  const averageRevenue =
+    forecastBasis.length > 0
+      ? roundRate(
+          forecastBasis.reduce((sum, point) => sum + point.revenue, 0) / forecastBasis.length,
+        )
+      : 0;
 
   return {
     current_month: month,
@@ -105,6 +169,13 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
     open_incidents: openIncidents,
     utility_anomalies: utilityAnomalies,
     expiring_contracts: expiringContracts,
+    revenue_history: revenueHistory,
+    revenue_forecast: {
+      month: shiftBillingMonth(month, 1),
+      predicted_revenue: averageRevenue,
+      average_revenue: averageRevenue,
+      based_on_months: forecastBasis.map((point) => point.month),
+    },
   };
 }
 
@@ -117,6 +188,7 @@ function buildFallbackAnswer(data: AssistantData): string {
     `- Doanh thu tháng: ${summary.monthly_revenue}; chi phí: ${summary.monthly_expenses}; lợi nhuận: ${summary.monthly_profit}; công nợ còn lại: ${summary.outstanding_debt}.`,
     `- Nợ quá hạn: ${data.overdue_invoices.length} hóa đơn; sự cố đang mở: ${summary.open_incidents}; chỉ số điện nước bất thường: ${summary.utility_anomalies}.`,
     `- Hợp đồng sắp hết hạn trong 30 ngày: ${summary.expiring_contracts.length}.`,
+    `- Dự báo doanh thu tháng ${summary.revenue_forecast.month}: ${summary.revenue_forecast.predicted_revenue} (trung bình ${summary.revenue_forecast.based_on_months.length} tháng gần nhất có hóa đơn).`,
     availableCodes.length > 0 ? `- Phòng trống: ${availableCodes.join(', ')}.` : '- Hiện không có phòng trống.',
   ].join('\n');
 }

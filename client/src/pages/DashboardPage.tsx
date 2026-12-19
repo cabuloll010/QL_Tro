@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   Bot,
   CalendarClock,
   DoorClosed,
@@ -18,6 +19,7 @@ import { getErrorMessage } from '@/src/services/api';
 import { dashboardService } from '@/src/services/dashboard.service';
 import type { AssistantMessage, DashboardAlert, DashboardSummary } from '@/src/types';
 import {
+  formatBillingMonth,
   formatCurrency,
   formatDate,
   formatNumber,
@@ -123,6 +125,11 @@ export function DashboardPage() {
   }, [summary]);
 
   const currentMonth = summary?.current_month || getCurrentBillingMonth();
+  const revenueHistory = summary?.revenue_history ?? [];
+  const maxChartValue = Math.max(
+    1,
+    ...revenueHistory.flatMap((point) => [point.revenue, point.expenses]),
+  );
 
   return (
     <div className="space-y-6">
@@ -298,6 +305,118 @@ export function DashboardPage() {
               </div>
             </div>
           </section>
+
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <section className="rounded-lg border border-slate-200 bg-white p-5 xl:col-span-2">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <BarChart3 className="h-4 w-4 text-emerald-600" />
+                    Biểu đồ doanh thu & chi phí 6 tháng gần nhất
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Doanh thu đã thu từ hóa đơn so với chi phí phát sinh theo từng tháng.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
+                    Doanh thu
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
+                    Chi phí
+                  </span>
+                </div>
+              </div>
+
+              {revenueHistory.length === 0 ? (
+                <p className="py-12 text-center text-sm text-slate-500">
+                  Chưa có dữ liệu hóa đơn để vẽ biểu đồ.
+                </p>
+              ) : (
+                <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
+                  <div className="flex h-60 items-end gap-2 sm:gap-4">
+                    {revenueHistory.map((point) => {
+                      const revenueHeight = Math.round((point.revenue / maxChartValue) * 100);
+                      const expenseHeight = Math.round((point.expenses / maxChartValue) * 100);
+                      return (
+                        <div
+                          key={point.month}
+                          className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
+                        >
+                          <div className="flex h-48 w-full items-end justify-center gap-1 border-b border-slate-200">
+                            <div
+                              className="w-1/2 max-w-[24px] rounded-t bg-emerald-500 transition-all"
+                              style={{
+                                height: `${revenueHeight}%`,
+                                minHeight: point.revenue > 0 ? '3px' : '0px',
+                              }}
+                              title={`Doanh thu ${formatBillingMonth(point.month)}: ${formatCurrency(point.revenue)}`}
+                              aria-label={`Doanh thu ${formatBillingMonth(point.month)} ${formatCurrency(point.revenue)}`}
+                            />
+                            <div
+                              className="w-1/2 max-w-[24px] rounded-t bg-amber-400 transition-all"
+                              style={{
+                                height: `${expenseHeight}%`,
+                                minHeight: point.expenses > 0 ? '3px' : '0px',
+                              }}
+                              title={`Chi phí ${formatBillingMonth(point.month)}: ${formatCurrency(point.expenses)}`}
+                              aria-label={`Chi phí ${formatBillingMonth(point.month)} ${formatCurrency(point.expenses)}`}
+                            />
+                          </div>
+                          <span className="mt-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                            {formatBillingMonth(point.month)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Dự báo doanh thu tháng tới</span>
+                <CalendarClock className="h-4 w-4 text-emerald-600" />
+              </div>
+              {summary && (
+                <>
+                  <p className="mt-3 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                    {formatCurrency(summary.revenue_forecast?.predicted_revenue ?? 0)}
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-slate-500">
+                    Kỳ dự báo:{' '}
+                    {formatBillingMonth(
+                      summary.revenue_forecast?.month || currentMonth,
+                    )}
+                  </p>
+                  <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                    <p>
+                      Dựa trên trung bình doanh thu đã thu của{' '}
+                      <span className="font-semibold text-slate-800">
+                        {summary.revenue_forecast?.based_on_months?.length ?? 0} tháng
+                      </span>{' '}
+                      gần nhất có phát sinh hóa đơn
+                      {summary.revenue_forecast?.based_on_months?.length
+                        ? ` (${summary.revenue_forecast.based_on_months
+                            .map((month) => formatBillingMonth(month))
+                            .join(', ')})`
+                        : '.'}
+                    </p>
+                    <p className="font-mono text-slate-500 tabular-nums">
+                      Trung bình: {formatCurrency(summary.revenue_forecast?.average_revenue ?? 0)}
+                    </p>
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
+                      Phương pháp đơn giản: lấy trung bình tối đa 3 tháng gần nhất có hóa đơn
+                      trong dữ liệu 6 tháng, phù hợp để tham khảo kế hoạch thu chi.
+                    </p>
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
 
           {/* Operations & Alerts */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">

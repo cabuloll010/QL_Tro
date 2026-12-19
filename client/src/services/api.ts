@@ -111,6 +111,13 @@ const ERROR_MESSAGES: Record<string, string> = {
     'Chủ trọ cần chọn tòa nhà hoặc người thuê nhận thông báo.',
   'You can only notify users in your buildings':
     'Bạn chỉ có thể gửi thông báo cho người thuê thuộc tòa nhà của mình.',
+  'Mã khôi phục không đúng.': 'Mã khôi phục không đúng.',
+  'Mã khôi phục đã hết hạn. Vui lòng yêu cầu mã mới.':
+    'Mã khôi phục đã hết hạn. Vui lòng yêu cầu mã mới.',
+  'Mã khôi phục không hợp lệ hoặc đã được sử dụng.':
+    'Mã khôi phục không hợp lệ hoặc đã được sử dụng.',
+  'Mã khôi phục không đúng hoặc đã hết hạn.':
+    'Mã khôi phục không đúng hoặc đã hết hạn.',
 };
 
 const FIELD_LABELS: Record<string, string> = {

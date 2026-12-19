@@ -2,11 +2,13 @@ import { findBuildingById } from '../repositories/building.repository.js';
 import {
   createRoom,
   deleteRoom,
+  findAvailableRoomsWithOwner,
   findRoomByCode,
   findRoomById,
   findRoomWithOwner,
   findRoomsForUser,
   updateRoom,
+  type AvailableRoomRecord,
   type RoomFilters,
   type RoomInput,
   type RoomRecord,
@@ -59,6 +61,10 @@ async function assertRoomCodeAvailable(
 
 export async function listRooms(user: AuthUser, filters: RoomFilters): Promise<RoomRecord[]> {
   return findRoomsForUser(user.id, user.role, filters);
+}
+
+export async function listAvailableRooms(): Promise<AvailableRoomRecord[]> {
+  return findAvailableRoomsWithOwner();
 }
 
 export async function getRoom(id: number): Promise<RoomRecord> {

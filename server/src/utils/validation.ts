@@ -37,3 +37,64 @@ export function dueDateForBillingMonth(month: string): Date {
   }
   return new Date(Date.UTC(year, monthNumber, 10));
 }
+
+export const emailSchema = z
+  .string({
+    required_error: 'Vui lòng nhập email.',
+    invalid_type_error: 'Email không hợp lệ.',
+  })
+  .trim()
+  .min(1, 'Vui lòng nhập email.')
+  .max(150, 'Email tối đa 150 ký tự.')
+  .email('Email không đúng định dạng.')
+  .transform((value) => value.toLowerCase());
+
+export const strongPasswordSchema = z
+  .string({
+    required_error: 'Vui lòng nhập mật khẩu.',
+    invalid_type_error: 'Mật khẩu không hợp lệ.',
+  })
+  .superRefine((value, ctx) => {
+    if (value.length < 8) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu phải có tối thiểu 8 ký tự.',
+      });
+    }
+    if (value.length > 128) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu tối đa 128 ký tự.',
+      });
+    }
+    if (!/[A-Z]/.test(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu phải có ít nhất 1 chữ hoa.',
+      });
+    }
+    if (!/[a-z]/.test(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu phải có ít nhất 1 chữ thường.',
+      });
+    }
+    if (!/\d/.test(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu phải có ít nhất 1 chữ số.',
+      });
+    }
+    if (!/[^A-Za-z0-9\s]/.test(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt.',
+      });
+    }
+    if (/\s/.test(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Mật khẩu không được chứa khoảng trắng.',
+      });
+    }
+  });

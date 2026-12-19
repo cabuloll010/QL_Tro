@@ -119,6 +119,60 @@ export async function getMonthlyExpenses(month: string, ownerId?: number): Promi
   return Number(result.recordset[0]?.monthly_expenses ?? 0);
 }
 
+export interface MonthlyRevenueRow {
+  billing_month: string;
+  revenue: number;
+}
+
+export interface MonthlyExpenseRow {
+  billing_month: string;
+  expenses: number;
+}
+
+export async function getRevenueByMonthRange(
+  startMonth: string,
+  endMonth: string,
+  ownerId?: number,
+): Promise<MonthlyRevenueRow[]> {
+  const request = await createRequest();
+  bindOwner(request, ownerId);
+  request.input('startMonth', sql.Char(7), startMonth);
+  request.input('endMonth', sql.Char(7), endMonth);
+  const result = await request.query(`
+    SELECT i.billing_month, ISNULL(SUM(i.paid_amount), 0) AS revenue
+    FROM dbo.Invoices i
+    JOIN dbo.Contracts c ON c.id = i.contract_id
+    JOIN dbo.Rooms r ON r.id = c.room_id
+    JOIN dbo.Buildings b ON b.id = r.building_id
+    WHERE i.billing_month >= @startMonth AND i.billing_month <= @endMonth
+      AND (@ownerId IS NULL OR b.owner_id = @ownerId)
+    GROUP BY i.billing_month
+    ORDER BY i.billing_month
+  `);
+  return result.recordset;
+}
+
+export async function getExpensesByMonthRange(
+  startDate: Date,
+  endDate: Date,
+  ownerId?: number,
+): Promise<MonthlyExpenseRow[]> {
+  const request = await createRequest();
+  bindOwner(request, ownerId);
+  request.input('startDate', sql.Date, startDate);
+  request.input('endDate', sql.Date, endDate);
+  const result = await request.query(`
+    SELECT CONVERT(char(7), e.expense_date, 23) AS billing_month, ISNULL(SUM(e.amount), 0) AS expenses
+    FROM dbo.Expenses e
+    JOIN dbo.Buildings b ON b.id = e.building_id
+    WHERE e.expense_date >= @startDate AND e.expense_date < @endDate
+      AND (@ownerId IS NULL OR b.owner_id = @ownerId)
+    GROUP BY CONVERT(char(7), e.expense_date, 23)
+    ORDER BY CONVERT(char(7), e.expense_date, 23)
+  `);
+  return result.recordset;
+}
+
 export async function getOutstandingDebt(ownerId?: number): Promise<number> {
   const request = await createRequest();
   bindOwner(request, ownerId);

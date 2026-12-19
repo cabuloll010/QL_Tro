@@ -11,7 +11,7 @@
 - `LANDLORD`: Chủ nhà trọ (quản lý khu trọ, phòng, người thuê, hợp đồng, điện nước, hóa đơn, sự cố, thông báo).
 - `TENANT`: Người thuê (xem phòng đang thuê, hợp đồng, chỉ số điện nước, hóa đơn, gửi yêu cầu sự cố, đọc thông báo).
 
-## 3. Schema SQL Server (12 bảng)
+## 3. Schema SQL Server (13 bảng)
 1. `Users` (`id` PK, `username` UNIQUE, `password_hash`, `full_name`, `phone`, `email`, `cccd`, `role`, `is_active`, `created_at`)
 2. `Buildings` (`id` PK, `name`, `address`, `owner_id` FK->Users, `total_floors`, `created_at`)
 3. `Rooms` (`id` PK, `building_id` FK->Buildings, `floor`, `room_code`, `price`, `area`, `max_occupants`, `status` [`AVAILABLE`/`OCCUPIED`/`MAINTENANCE`], `description`)
@@ -24,6 +24,7 @@
 10. `Notifications` (`id` PK, `user_id` FK->Users NULL, `building_id` FK->Buildings NULL, `title`, `content`, `is_read`, `created_at`)
 11. `Expenses` (`id` PK, `building_id` FK->Buildings, `title`, `category` [`MAINTENANCE`/`ELECTRICITY`/`WATER`/`SALARY`/`OTHER`], `amount`, `expense_date`, `description`, `created_by` FK->Users NULL, `created_at`)
 12. `RoomAssets` (`id` PK, `room_id` FK->Rooms, `name`, `category` [`TV`/`AIR_CONDITIONER`/`FRIDGE`/`FURNITURE`/`OTHER`], `quantity`, `asset_condition` [`GOOD`/`FAIR`/`DAMAGED`], `note`, `created_at`)
+13. `PasswordResetTokens` (`id` PK, `user_id` FK->Users, `token_hash`, `expires_at`, `used_at` NULL, `created_at`) — mã khôi phục 6 số, hết hạn sau 15 phút, chỉ lưu hash SHA-256
 
 Xem sơ đồ quan hệ đầy đủ tại `docs/ERD.md`.
 
@@ -31,11 +32,14 @@ Xem sơ đồ quan hệ đầy đủ tại `docs/ERD.md`.
 ### Auth
 - `POST /api/auth/register` (public, tạo `TENANT`; validate full_name 2–100 ký tự, username `^[a-zA-Z0-9._]{4,30}$`, email hợp lệ lowercase, phone `^0[35789]\d{8}$`, password mạnh ≥8 ký tự có hoa/thường/số/ký tự đặc biệt, không khoảng trắng; trùng username/email/phone trả 409; bỏ qua role client gửi)
 - `POST /api/auth/login` (public, trả JWT + user info)
+- `POST /api/auth/forgot-password` (public, nhận email; tạo mã khôi phục 6 số hiệu lực 15 phút; ở môi trường dev trả thêm `dev_reset_code` để demo không cần SMTP)
+- `POST /api/auth/reset-password` (public, nhận email + mã khôi phục + `new_password` đạt chuẩn mật khẩu mạnh; mã chỉ dùng 1 lần, kiểm tra sai mã/hết hạn)
 - `GET /api/auth/me` (auth)
 
 ### Buildings & Rooms
 - `GET /api/buildings`, `POST /api/buildings`, `PUT /api/buildings/:id`, `DELETE /api/buildings/:id`
 - `GET /api/rooms?building_id=&floor=&status=&search=`
+- `GET /api/rooms/available` (auth: danh sách phòng `AVAILABLE` kèm thông tin khu trọ và liên hệ chủ trọ cho người thuê chưa có hợp đồng)
 - `POST /api/rooms`, `PUT /api/rooms/:id`, `DELETE /api/rooms/:id` (`ADMIN`/`LANDLORD`)
 - `GET /api/rooms/:id/assets`, `POST /api/rooms/:id/assets`, `PUT /api/rooms/:id/assets/:assetId`, `DELETE /api/rooms/:id/assets/:assetId` (ghi/sửa/xóa: `ADMIN`/`LANDLORD`; `TENANT` chỉ xem phòng đang thuê)
 
@@ -57,17 +61,17 @@ Xem sơ đồ quan hệ đầy đủ tại `docs/ERD.md`.
 - `GET /api/incidents`, `POST /api/incidents`, `PATCH /api/incidents/:id/status`
 - `GET /api/notifications`, `POST /api/notifications`, `PATCH /api/notifications/:id/read`
 - `GET /api/expenses?month=&building_id=`, `POST /api/expenses`, `PUT /api/expenses/:id`, `DELETE /api/expenses/:id` (`ADMIN`/`LANDLORD`)
-- `GET /api/dashboard/summary` (KPI phòng trống/đang thuê, doanh thu tháng, chi phí tháng, lợi nhuận = doanh thu - chi phí, công nợ, hợp đồng sắp hết hạn trong 30 ngày, cảnh báo điện nước bất thường)
+- `GET /api/dashboard/summary` (KPI phòng trống/đang thuê, doanh thu tháng, chi phí tháng, lợi nhuận = doanh thu - chi phí, công nợ, hợp đồng sắp hết hạn trong 30 ngày, cảnh báo điện nước bất thường, `revenue_history` 6 tháng và `revenue_forecast` tháng tới dựa trên trung bình tối đa 3 tháng gần nhất có hóa đơn)
 - `POST /api/dashboard/assistant` và `POST /api/ai/ask` (chỉ `ADMIN`/`LANDLORD`: nhận câu hỏi tự nhiên, query SQL lấy số liệu thật rồi gọi DeepSeek API trả lời ngắn gọn)
 
 ## 5. Màn hình Frontend
-1. Đăng nhập / Đăng ký
-2. Dashboard tổng quan (4 KPI + biểu đồ doanh thu + cảnh báo hợp đồng sắp hết hạn & điện nước tăng >30% + hộp chat Trợ lý AI)
-3. Khu trọ & Sơ đồ phòng theo từng tầng (lọc trạng thái, thêm/sửa/xóa, modal tài sản phòng)
+1. Đăng nhập / Đăng ký / Quên & Đặt lại mật khẩu (checklist 6 điều kiện mật khẩu real-time; luồng 2 bước email -> mã khôi phục + mật khẩu mới)
+2. Dashboard tổng quan (4 KPI + kết quả kinh doanh + biểu đồ doanh thu/chi phí 6 tháng + dự báo tháng tới + cảnh báo hợp đồng sắp hết hạn & điện nước tăng >30% + hộp chat Trợ lý AI)
+3. Khu trọ & Sơ đồ phòng theo từng tầng (chuyển đổi Danh sách / Sơ đồ tầng, nhóm theo khu trọ và tầng, màu trạng thái AVAILABLE xanh / OCCUPIED cam / MAINTENANCE xám, lọc, thêm/sửa/xóa, modal tài sản phòng)
 4. Hợp đồng & Người thuê (lập, gia hạn, thanh lý)
 5. Dịch vụ & Ghi chỉ số điện nước theo tháng
 6. Hóa đơn & Ghi nhận thanh toán / Công nợ (in/xuất PDF bằng `window.print()` + `@media print`, xuất CSV UTF-8 BOM)
 7. Thu chi & Lợi nhuận (CRUD chi phí, hiển thị doanh thu - chi phí = lợi nhuận trên Dashboard)
 8. Sự cố & Sửa chữa
 9. Thông báo
-10. Cổng `TENANT` (xem phòng, tài sản, chỉ số, hóa đơn cá nhân, gửi báo hỏng)
+10. Cổng `TENANT` (xem phòng, tài sản, chỉ số, hóa đơn cá nhân, gửi báo hỏng; nếu chưa có hợp đồng hiển thị khối "Xem phòng còn trống" lấy từ `/api/rooms/available` kèm liên hệ chủ trọ)

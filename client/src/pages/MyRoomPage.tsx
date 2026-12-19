@@ -3,19 +3,26 @@ import {
   AlertTriangle,
   ArrowRight,
   Bell,
+  Building2,
   DoorOpen,
   Gauge,
+  Mail,
+  Phone,
   ReceiptText,
   RefreshCw,
+  Send,
   Wrench,
 } from 'lucide-react';
-import { EmptyState, ErrorState, InlineStatus } from '@/src/components/ui/States';
+import { EmptyState, ErrorState, InlineStatus, Modal } from '@/src/components/ui/States';
 import { contractService } from '@/src/services/contract.service';
+import { roomService } from '@/src/services/room.service';
 import {
   IncidentStatus,
   InvoiceStatus,
+  RoomStatus,
   type AppRoute,
   type MyRoomOverview,
+  type Room,
 } from '@/src/types';
 import {
   formatBillingMonth,
@@ -24,6 +31,7 @@ import {
   formatNumber,
   getIncidentStatusLabel,
   getInvoiceStatusLabel,
+  getRoomStatusLabel,
 } from '@/src/utils/format';
 
 export function MyRoomPage({
@@ -35,19 +43,43 @@ export function MyRoomPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
+  const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
+  const [availableLoading, setAvailableLoading] = useState(false);
+  const [availableError, setAvailableError] = useState<unknown>(null);
+  const [contactRoom, setContactRoom] = useState<Room | null>(null);
+
+  const loadAvailableRooms = useCallback(async () => {
+    setAvailableLoading(true);
+    setAvailableError(null);
+    try {
+      const rooms = await roomService.getAvailableRooms();
+      setAvailableRooms(rooms);
+    } catch (err) {
+      setAvailableError(err);
+      setAvailableRooms([]);
+    } finally {
+      setAvailableLoading(false);
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await contractService.getMyRoomOverview();
       setOverview(data);
+      if (!data.contract && !data.room) {
+        void loadAvailableRooms();
+      } else {
+        setAvailableRooms([]);
+      }
     } catch (err) {
       setError(err);
       setOverview(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadAvailableRooms]);
 
   useEffect(() => {
     void loadData();
@@ -98,13 +130,109 @@ export function MyRoomPage({
           onRetry={() => void loadData()}
         />
       ) : !overview || (!overview.room && !overview.contract) ? (
-        <EmptyState
-          icon={<DoorOpen className="h-5 w-5" />}
-          title="Chưa có hợp đồng thuê phòng đang hiệu lực"
-          description="Khi chủ trọ lập hợp đồng gắn với tài khoản của bạn, thông tin phòng, hóa đơn và chỉ số điện nước sẽ hiển thị tại đây."
-          actionLabel="Xem thông báo"
-          onAction={() => onNavigate('notifications')}
-        />
+        <div className="space-y-6">
+          <EmptyState
+            icon={<DoorOpen className="h-5 w-5" />}
+            title="Chưa có hợp đồng thuê phòng đang hiệu lực"
+            description="Khi chủ trọ lập hợp đồng gắn với tài khoản của bạn, thông tin phòng, hóa đơn và chỉ số điện nước sẽ hiển thị tại đây."
+            actionLabel="Xem thông báo"
+            onAction={() => onNavigate('notifications')}
+          />
+
+          <section className="rounded-lg border border-slate-200 bg-white p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                  <Building2 className="h-4 w-4 text-emerald-600" />
+                  Xem phòng còn trống
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Danh sách phòng đang ở trạng thái AVAILABLE. Chọn phòng phù hợp để liên hệ chủ trọ.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadAvailableRooms()}
+                disabled={availableLoading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${availableLoading ? 'animate-spin' : ''}`} />
+                Làm mới
+              </button>
+            </div>
+
+            {availableLoading ? (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="rounded-lg border border-slate-200 p-4">
+                    <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+                    <div className="mt-3 h-6 w-32 animate-pulse rounded bg-slate-100" />
+                    <div className="mt-2 h-3.5 w-3/4 animate-pulse rounded bg-slate-100" />
+                  </div>
+                ))}
+              </div>
+            ) : availableError ? (
+              <ErrorState
+                error={availableError}
+                title="Chưa tải được danh sách phòng trống"
+                endpointHint="GET /api/rooms/available"
+                onRetry={() => void loadAvailableRooms()}
+              />
+            ) : availableRooms.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                Hiện chưa có phòng trống nào. Vui lòng quay lại sau hoặc theo dõi thông báo.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {availableRooms.map((room) => (
+                  <article
+                    key={room.id}
+                    className="flex flex-col justify-between rounded-lg border border-emerald-200 bg-emerald-50/30 p-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-mono text-lg font-bold text-slate-900">
+                            {room.room_code}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-slate-600">
+                            {room.building_name || 'Khu trọ'}
+                            {room.floor !== undefined ? ` · Tầng ${room.floor}` : ''}
+                          </p>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 whitespace-nowrap">
+                          {getRoomStatusLabel(RoomStatus.AVAILABLE)}
+                        </span>
+                      </div>
+                      <p className="mt-2 font-mono text-lg font-semibold text-slate-900 tabular-nums">
+                        {formatCurrency(room.price)}
+                        <span className="font-sans text-xs font-normal text-slate-500"> / tháng</span>
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {room.area ? `${room.area} m²` : 'Chưa cập nhật diện tích'}
+                        {room.max_occupants ? ` · Tối đa ${room.max_occupants} người` : ''}
+                      </p>
+                      {room.building_address && (
+                        <p className="mt-1 text-xs text-slate-500">{room.building_address}</p>
+                      )}
+                      {room.description && (
+                        <p className="mt-2 text-xs text-slate-700">{room.description}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setContactRoom(room)}
+                      className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-700"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Gửi yêu cầu / Liên hệ
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -367,6 +495,88 @@ export function MyRoomPage({
           </div>
         </>
       )}
+
+      <Modal
+        open={Boolean(contactRoom)}
+        title={`Liên hệ khu trọ ${contactRoom?.building_name || ''}`}
+        description={
+          contactRoom
+            ? `Phòng ${contactRoom.room_code} · ${formatCurrency(contactRoom.price)}/tháng`
+            : undefined
+        }
+        onClose={() => setContactRoom(null)}
+        maxWidthClass="max-w-md"
+      >
+        {contactRoom && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 text-sm">
+              <p className="font-mono text-lg font-bold text-slate-900">
+                Phòng {contactRoom.room_code}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                {contactRoom.building_name || 'Khu trọ'}
+                {contactRoom.floor !== undefined ? ` · Tầng ${contactRoom.floor}` : ''}
+                {contactRoom.area ? ` · ${contactRoom.area} m²` : ''}
+                {contactRoom.max_occupants ? ` · Tối đa ${contactRoom.max_occupants} người` : ''}
+              </p>
+              {contactRoom.building_address && (
+                <p className="mt-1 text-xs text-slate-500">{contactRoom.building_address}</p>
+              )}
+              {contactRoom.description && (
+                <p className="mt-2 text-xs text-slate-700">{contactRoom.description}</p>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-slate-200 p-4">
+              <p className="text-sm font-semibold text-slate-900">Thông tin chủ trọ</p>
+              <p className="mt-1 text-sm text-slate-700">
+                {contactRoom.owner_name || 'Ban quản lý khu trọ'}
+              </p>
+              {contactRoom.owner_phone && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                  <Phone className="h-3.5 w-3.5 text-slate-400" />
+                  {contactRoom.owner_phone}
+                </p>
+              )}
+              {contactRoom.owner_email && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                  <Mail className="h-3.5 w-3.5 text-slate-400" />
+                  {contactRoom.owner_email}
+                </p>
+              )}
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                {contactRoom.owner_phone && (
+                  <a
+                    href={`tel:${contactRoom.owner_phone}`}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    Gọi chủ trọ
+                  </a>
+                )}
+                {contactRoom.owner_email && (
+                  <a
+                    href={`mailto:${contactRoom.owner_email}?subject=${encodeURIComponent(
+                      `Yêu cầu xem phòng ${contactRoom.room_code} - ${contactRoom.building_name || ''}`,
+                    )}&body=${encodeURIComponent(
+                      `Xin chào ${contactRoom.owner_name || 'chủ trọ'},\nTôi muốn nhận thông tin và đặt lịch xem phòng ${contactRoom.room_code} tại ${contactRoom.building_name || 'khu trọ'}.\nXin cảm ơn.`,
+                    )}`}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Gửi yêu cầu qua email
+                  </a>
+                )}
+              </div>
+              {!contactRoom.owner_phone && !contactRoom.owner_email && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Chủ trọ chưa cập nhật thông tin liên hệ. Vui lòng liên hệ văn phòng ban quản lý.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

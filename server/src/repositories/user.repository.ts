@@ -1,4 +1,4 @@
-import { getPool, sql } from '../config/db.js';
+import { createRequest, getPool, sql } from '../config/db.js';
 import type { PublicUser, Role } from '../types/auth.js';
 import { toLikePattern } from '../utils/sql.js';
 
@@ -80,6 +80,17 @@ export async function createUser(input: CreateUserInput): Promise<UserRecord> {
 export function toPublicUser(user: UserRecord): PublicUser {
   const { password_hash: _passwordHash, ...publicUser } = user;
   return publicUser;
+}
+
+export async function updateUserPasswordHash(
+  id: number,
+  passwordHash: string,
+  transaction?: sql.Transaction,
+): Promise<void> {
+  const request = await createRequest(transaction);
+  request.input('id', sql.Int, id);
+  request.input('password_hash', sql.NVarChar(255), passwordHash);
+  await request.query('UPDATE dbo.Users SET password_hash = @password_hash WHERE id = @id');
 }
 
 export interface TenantSummaryRecord {

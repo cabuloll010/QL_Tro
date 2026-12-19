@@ -14,9 +14,11 @@
 ## Tính năng chính
 
 - Phân quyền 3 vai trò: `ADMIN`, `LANDLORD`, `TENANT`.
-- Đăng ký / đăng nhập JWT; validate chặt thông tin đăng ký ở cả server và client (họ tên, username, email, số điện thoại Việt Nam, mật khẩu mạnh, chống trùng).
-- Quản lý khu trọ, sơ đồ phòng theo tầng, trạng thái phòng `AVAILABLE / OCCUPIED / MAINTENANCE`.
+- Đăng ký / đăng nhập JWT; validate chặt thông tin đăng ký ở cả server và client (họ tên, username, email, số điện thoại Việt Nam, mật khẩu mạnh, chống trùng); checklist 6 điều kiện mật khẩu cập nhật real-time.
+- Khôi phục mật khẩu 2 bước: quên mật khẩu (email) → nhập mã khôi phục 6 số hiệu lực 15 phút + mật khẩu mới; môi trường dev trả mã demo `dev_reset_code` (không cần SMTP).
+- Quản lý khu trọ, chuyển đổi **Danh sách / Sơ đồ tầng**, nhóm phòng theo khu trọ & tầng, màu trạng thái `AVAILABLE` xanh / `OCCUPIED` cam / `MAINTENANCE` xám.
 - Quản lý tài sản phòng (tivi, máy lạnh, tủ lạnh, bàn ghế, tình trạng bàn giao) ngay trong trang Phòng.
+- Người thuê chưa có hợp đồng vẫn xem được khối "Xem phòng còn trống" (API `/api/rooms/available`) và gửi yêu cầu/liên hệ chủ trọ qua điện thoại/email.
 - Hợp đồng thuê: lập, gia hạn, thanh lý; tự cập nhật trạng thái phòng.
 - Dịch vụ bắt buộc/tùy chọn và ghi chỉ số điện nước theo tháng; tự cảnh báo bất thường khi tiêu thụ tăng hơn 30%.
 - Lập hóa đơn hàng tháng tự động, ghi nhận thanh toán, theo dõi công nợ.
@@ -24,7 +26,7 @@
 - Xuất báo cáo hóa đơn ra file `.csv` UTF-8 BOM để mở bằng Excel không lỗi font.
 - Thu chi / lợi nhuận: quản lý chi phí bảo trì, điện chung, nước chung, lương...; Dashboard hiển thị `Doanh thu − Chi phí = Lợi nhuận`.
 - Sự cố & sửa chữa, thông báo toàn khu / theo tòa nhà / cá nhân.
-- Dashboard KPI, cảnh báo hợp đồng sắp hết hạn, điện nước bất thường và Trợ lý AI.
+- Dashboard KPI, kết quả kinh doanh, biểu đồ doanh thu/chi phí 6 tháng, dự báo doanh thu tháng tới (trung bình tối đa 3 tháng gần nhất có hóa đơn), cảnh báo hợp đồng sắp hết hạn, điện nước bất thường và Trợ lý AI.
 
 ## Cấu trúc thư mục
 
@@ -144,8 +146,8 @@ cd client && npm run typecheck && npm run build
 
 Tất cả API dưới tiền tố `/api`. Các API bảo vệ dùng header `Authorization: Bearer <token>`.
 
-- Auth: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
-- Khu trọ & phòng: `GET/POST/PUT/DELETE /buildings`, `GET/POST/PUT/DELETE /rooms`
+- Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET /auth/me`
+- Khu trọ & phòng: `GET/POST/PUT/DELETE /buildings`, `GET/POST/PUT/DELETE /rooms`, `GET /rooms/available`
 - Tài sản phòng: `GET/POST /rooms/:id/assets`, `PUT/DELETE /rooms/:id/assets/:assetId`
 - Hợp đồng: `GET/POST /contracts`, `PATCH /contracts/:id/renew`, `PATCH /contracts/:id/end`
 - Dịch vụ & điện nước: `GET/POST/PUT/DELETE /services`, `GET/POST /utilities`

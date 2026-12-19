@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   createRoomForUser,
   deleteRoomForUser,
+  listAvailableRooms,
   listRooms,
   updateRoomForUser,
 } from '../services/room.service.js';
@@ -44,6 +45,11 @@ export const updateRoomSchema = z
 export const listRoomsController = asyncHandler(async (req: Request, res: Response) => {
   const user = getAuthUser(req);
   const rooms = await listRooms(user, req.query);
+  res.json(rooms);
+});
+
+export const listAvailableRoomsController = asyncHandler(async (_req: Request, res: Response) => {
+  const rooms = await listAvailableRooms();
   res.json(rooms);
 });
 

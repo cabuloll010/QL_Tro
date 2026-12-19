@@ -1,23 +1,93 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Building2,
+  CheckCircle2,
+  Circle,
   Eye,
   EyeOff,
   Loader2,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
 import { getErrorMessage, getErrorFieldIssues } from '@/src/services/api';
+import { authService } from '@/src/services/auth.service';
 import { UserRole } from '@/src/types';
 
 const HERO_IMAGE_PATH = '/src/assets/images/auth_building_facade_1797642907271.jpg';
 
 type RegisterField = 'full_name' | 'username' | 'phone' | 'email' | 'password';
 type RegisterFormState = Record<RegisterField, string>;
+type ResetField = 'email' | 'code' | 'new_password';
 
 const REGISTER_FIELDS: RegisterField[] = ['full_name', 'username', 'phone', 'email', 'password'];
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const PASSWORD_RULES: { key: string; label: string; test: (password: string) => boolean }[] = [
+  { key: 'length', label: 'Tối thiểu 8 ký tự', test: (password) => password.length >= 8 },
+  { key: 'upper', label: 'Có ít nhất 1 chữ hoa (A–Z)', test: (password) => /[A-Z]/.test(password) },
+  { key: 'lower', label: 'Có ít nhất 1 chữ thường (a–z)', test: (password) => /[a-z]/.test(password) },
+  { key: 'digit', label: 'Có ít nhất 1 chữ số (0–9)', test: (password) => /\d/.test(password) },
+  {
+    key: 'special',
+    label: 'Có ít nhất 1 ký tự đặc biệt',
+    test: (password) => /[^A-Za-z0-9\s]/.test(password),
+  },
+  { key: 'noSpace', label: 'Không chứa khoảng trắng', test: (password) => !/\s/.test(password) },
+];
+
+function getPasswordIssues(password: string): string[] {
+  return PASSWORD_RULES.filter((rule) => !rule.test(password)).map((rule) => rule.label);
+}
+
+function getPasswordError(password: string): string | null {
+  const issues = getPasswordIssues(password);
+  if (issues.length === 0) {
+    return null;
+  }
+  const prefix =
+    password.length === 0 ? 'Vui lòng nhập mật khẩu. Còn thiếu: ' : 'Mật khẩu chưa đạt yêu cầu: ';
+  return `${prefix}${issues.join('; ')}.`;
+}
+
+function PasswordChecklist({ password, id }: { password: string; id?: string }) {
+  const isEmpty = password.length === 0;
+  return (
+    <ul
+      id={id}
+      className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2"
+      aria-label="Yêu cầu mật khẩu"
+    >
+      {PASSWORD_RULES.map((rule) => {
+        const met = rule.test(password);
+        const tone = isEmpty ? 'empty' : met ? 'met' : 'unmet';
+        const Icon = tone === 'met' ? CheckCircle2 : tone === 'unmet' ? XCircle : Circle;
+        const textClass =
+          tone === 'met'
+            ? 'text-emerald-700'
+            : tone === 'unmet'
+              ? 'text-red-600'
+              : 'text-slate-400';
+        const iconClass =
+          tone === 'met'
+            ? 'text-emerald-600'
+            : tone === 'unmet'
+              ? 'text-red-500'
+              : 'text-slate-300';
+        return (
+          <li key={rule.key} className={`flex items-center gap-1.5 text-xs ${textClass}`}>
+            <Icon className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />
+            <span>{rule.label}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function isRegisterField(value: string): value is RegisterField {
   return (REGISTER_FIELDS as string[]).includes(value);
@@ -47,7 +117,7 @@ function validateRegisterForm(form: RegisterFormState): Partial<Record<RegisterF
   const email = form.email.trim();
   if (!email) {
     errors.email = 'Vui lòng nhập email.';
-  } else if (email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  } else if (email.length > 150 || !EMAIL_REGEX.test(email)) {
     errors.email = 'Email không đúng định dạng.';
   }
 
@@ -58,23 +128,9 @@ function validateRegisterForm(form: RegisterFormState): Partial<Record<RegisterF
     errors.phone = 'Số điện thoại không hợp lệ (gồm 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09).';
   }
 
-  const password = form.password;
-  if (!password) {
-    errors.password = 'Vui lòng nhập mật khẩu.';
-  } else if (password.length < 8) {
-    errors.password = 'Mật khẩu phải có tối thiểu 8 ký tự.';
-  } else if (password.length > 128) {
-    errors.password = 'Mật khẩu tối đa 128 ký tự.';
-  } else if (/\s/.test(password)) {
-    errors.password = 'Mật khẩu không được chứa khoảng trắng.';
-  } else if (!/[A-Z]/.test(password)) {
-    errors.password = 'Mật khẩu phải có ít nhất 1 chữ hoa.';
-  } else if (!/[a-z]/.test(password)) {
-    errors.password = 'Mật khẩu phải có ít nhất 1 chữ thường.';
-  } else if (!/\d/.test(password)) {
-    errors.password = 'Mật khẩu phải có ít nhất 1 chữ số.';
-  } else if (!/[^A-Za-z0-9]/.test(password)) {
-    errors.password = 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt.';
+  const passwordError = getPasswordError(form.password);
+  if (passwordError) {
+    errors.password = passwordError;
   }
 
   return errors;
@@ -88,7 +144,7 @@ export function AuthPage({
   const { login, register } = useAuth();
   const toast = useToast();
 
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [imageError, setImageError] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -108,8 +164,27 @@ export function AuthPage({
     email: '',
   });
 
+  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotInfo, setForgotInfo] = useState<string | null>(null);
+  const [devResetCode, setDevResetCode] = useState<string | null>(null);
+  const [resetForm, setResetForm] = useState({ code: '', new_password: '' });
+  const [resetFieldErrors, setResetFieldErrors] = useState<Partial<Record<ResetField, string>>>({});
+
   const handleModeChange = (next: 'login' | 'register') => {
     setMode(next);
+    setErrorMessage(null);
+    setFieldErrors({});
+    setResetFieldErrors({});
+  };
+
+  const startForgotFlow = () => {
+    setMode('forgot');
+    setForgotStep(1);
+    setForgotInfo(null);
+    setDevResetCode(null);
+    setResetForm({ code: '', new_password: '' });
+    setResetFieldErrors({});
     setErrorMessage(null);
     setFieldErrors({});
   };
@@ -117,6 +192,20 @@ export function AuthPage({
   const updateRegisterField = (field: RegisterField, value: string) => {
     setRegisterForm((prev) => ({ ...prev, [field]: value }));
     setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const updateResetField = (field: ResetField, value: string) => {
+    if (field === 'email') {
+      setForgotEmail(value);
+    } else {
+      setResetForm((prev) => ({ ...prev, [field]: value }));
+    }
+    setResetFieldErrors((prev) => {
       if (!prev[field]) return prev;
       const next = { ...prev };
       delete next[field];
@@ -182,8 +271,10 @@ export function AuthPage({
       const issues = getErrorFieldIssues(err);
       const mapped: Partial<Record<RegisterField, string>> = {};
       issues.forEach((issue) => {
-        if (isRegisterField(issue.field) && !mapped[issue.field]) {
-          mapped[issue.field] = issue.message;
+        if (isRegisterField(issue.field)) {
+          mapped[issue.field] = mapped[issue.field]
+            ? `${mapped[issue.field]} ${issue.message}`
+            : issue.message;
         }
       });
       if (Object.keys(mapped).length > 0) {
@@ -195,6 +286,128 @@ export function AuthPage({
       setSubmitting(false);
     }
   };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setResetFieldErrors({});
+
+    const email = forgotEmail.trim();
+    if (!email) {
+      setResetFieldErrors({ email: 'Vui lòng nhập email.' });
+      return;
+    }
+    if (email.length > 150 || !EMAIL_REGEX.test(email)) {
+      setResetFieldErrors({ email: 'Email không đúng định dạng.' });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await authService.forgotPassword({ email: email.toLowerCase() });
+      setForgotEmail(email.toLowerCase());
+      setForgotInfo(response.message);
+      setDevResetCode(response.dev_reset_code ?? null);
+      setForgotStep(2);
+      setResetForm({ code: '', new_password: '' });
+      setResetFieldErrors({});
+      toast.info(
+        'Đã tạo mã khôi phục',
+        response.dev_reset_code
+          ? `Mã demo môi trường dev: ${response.dev_reset_code}`
+          : response.message,
+      );
+    } catch (err) {
+      const issues = getErrorFieldIssues(err);
+      const mapped: Partial<Record<ResetField, string>> = {};
+      issues.forEach((issue) => {
+        if (issue.field === 'email') {
+          mapped.email = mapped.email ? `${mapped.email} ${issue.message}` : issue.message;
+        }
+      });
+      if (Object.keys(mapped).length > 0) {
+        setResetFieldErrors(mapped);
+      } else {
+        setErrorMessage(
+          getErrorMessage(err, 'Không thể gửi yêu cầu khôi phục mật khẩu. Vui lòng thử lại.'),
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const errors: Partial<Record<'code' | 'new_password', string>> = {};
+    const code = resetForm.code.trim();
+    if (!code) {
+      errors.code = 'Vui lòng nhập mã khôi phục.';
+    } else if (!/^\d{6}$/.test(code)) {
+      errors.code = 'Mã khôi phục phải gồm 6 chữ số.';
+    }
+    const passwordError = getPasswordError(resetForm.new_password);
+    if (passwordError) {
+      errors.new_password = passwordError;
+    }
+    setResetFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await authService.resetPassword({
+        email: forgotEmail.trim().toLowerCase(),
+        code,
+        new_password: resetForm.new_password,
+      });
+      toast.success('Đặt lại mật khẩu thành công', response.message);
+      setMode('login');
+      setForgotStep(1);
+      setForgotInfo(null);
+      setDevResetCode(null);
+      setResetForm({ code: '', new_password: '' });
+      setResetFieldErrors({});
+      setErrorMessage(null);
+    } catch (err) {
+      const issues = getErrorFieldIssues(err);
+      const mapped: Partial<Record<'code' | 'new_password', string>> = {};
+      issues.forEach((issue) => {
+        const target =
+          issue.field === 'new_password' ? 'new_password' : issue.field === 'code' ? 'code' : null;
+        if (target) {
+          mapped[target] = mapped[target] ? `${mapped[target]} ${issue.message}` : issue.message;
+        }
+      });
+      if (Object.keys(mapped).length > 0) {
+        setResetFieldErrors(mapped);
+      } else {
+        setErrorMessage(getErrorMessage(err, 'Không thể đặt lại mật khẩu. Vui lòng thử lại.'));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const heading =
+    mode === 'login'
+      ? 'Đăng nhập hệ thống'
+      : mode === 'register'
+        ? 'Tạo tài khoản mới'
+        : forgotStep === 1
+          ? 'Quên mật khẩu'
+          : 'Đặt lại mật khẩu';
+  const subheading =
+    mode === 'login'
+      ? 'Sử dụng tài khoản được cấp để truy cập dữ liệu khu trọ.'
+      : mode === 'register'
+        ? 'Điền thông tin cá nhân để đăng ký tài khoản người dùng.'
+        : forgotStep === 1
+          ? 'Nhập email đã đăng ký để nhận mã khôi phục có hiệu lực 15 phút.'
+          : 'Nhập mã khôi phục và đặt mật khẩu mới đạt đủ điều kiện bảo mật.';
 
   return (
     <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-2 lg:items-stretch">
@@ -253,41 +466,45 @@ export function AuthPage({
 
           <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
             <div className="mb-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">
-                {mode === 'login' ? 'Đăng nhập hệ thống' : 'Tạo tài khoản mới'}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {mode === 'login'
-                  ? 'Sử dụng tài khoản được cấp để truy cập dữ liệu khu trọ.'
-                  : 'Điền thông tin cá nhân để đăng ký tài khoản người dùng.'}
-              </p>
+              <h2 className="font-display text-xl font-bold text-slate-900">{heading}</h2>
+              <p className="mt-1 text-sm text-slate-500">{subheading}</p>
             </div>
 
-            {/* Segmented mode switch */}
-            <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+            {mode !== 'forgot' ? (
+              <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('login')}
+                  className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                    mode === 'login'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Đăng nhập
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('register')}
+                  className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                    mode === 'register'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Đăng ký
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
                 onClick={() => handleModeChange('login')}
-                className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                  mode === 'login'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:text-emerald-800"
               >
-                Đăng nhập
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại đăng nhập
               </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange('register')}
-                className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                  mode === 'register'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Đăng ký
-              </button>
-            </div>
+            )}
 
             {errorMessage && (
               <div
@@ -322,12 +539,21 @@ export function AuthPage({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="login-password"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Mật khẩu
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-sm font-medium text-slate-700"
+                    >
+                      Mật khẩu
+                    </label>
+                    <button
+                      type="button"
+                      onClick={startForgotFlow}
+                      className="text-xs font-medium text-emerald-700 hover:text-emerald-800"
+                    >
+                      Quên mật khẩu?
+                    </button>
+                  </div>
                   <div className="relative">
                     <input
                       id="login-password"
@@ -373,7 +599,7 @@ export function AuthPage({
                   )}
                 </button>
               </form>
-            ) : (
+            ) : mode === 'register' ? (
               <form onSubmit={handleRegisterSubmit} noValidate className="space-y-3.5">
                 <div>
                   <label
@@ -491,7 +717,9 @@ export function AuthPage({
                     placeholder="Ví dụ: MatKhau@123"
                     aria-invalid={Boolean(fieldErrors.password)}
                     aria-describedby={
-                      fieldErrors.password ? 'reg-password-error reg-password-hint' : 'reg-password-hint'
+                      fieldErrors.password
+                        ? 'reg-password-error reg-password-checklist'
+                        : 'reg-password-checklist'
                     }
                     className={inputClass(Boolean(fieldErrors.password))}
                   />
@@ -500,9 +728,10 @@ export function AuthPage({
                       {fieldErrors.password}
                     </p>
                   )}
-                  <p id="reg-password-hint" className="mt-1 text-xs text-slate-500">
-                    Tối thiểu 8 ký tự, gồm ít nhất 1 chữ hoa, 1 chữ thường, 1 chữ số và 1 ký tự đặc biệt; không chứa khoảng trắng.
-                  </p>
+                  <PasswordChecklist
+                    password={registerForm.password}
+                    id="reg-password-checklist"
+                  />
                 </div>
 
                 <button
@@ -518,6 +747,176 @@ export function AuthPage({
                   ) : (
                     <>
                       Đăng ký
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : forgotStep === 1 ? (
+              <form onSubmit={handleForgotSubmit} noValidate className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="forgot-email"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Email đã đăng ký
+                  </label>
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    autoComplete="email"
+                    value={forgotEmail}
+                    onChange={(e) => updateResetField('email', e.target.value)}
+                    placeholder="email@example.com"
+                    aria-invalid={Boolean(resetFieldErrors.email)}
+                    aria-describedby={resetFieldErrors.email ? 'forgot-email-error' : undefined}
+                    className={inputClass(Boolean(resetFieldErrors.email))}
+                  />
+                  {resetFieldErrors.email && (
+                    <p id="forgot-email-error" className="mt-1 text-xs text-red-600">
+                      {resetFieldErrors.email}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-slate-500">
+                    Môi trường demo không gửi email thật: mã khôi phục 6 số sẽ hiển thị ngay ở bước tiếp theo.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Đang tạo mã...
+                    </>
+                  ) : (
+                    <>
+                      Gửi mã khôi phục
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetSubmit} noValidate className="space-y-4">
+                {forgotInfo && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-800">
+                    {forgotInfo} Email: <strong>{forgotEmail}</strong>.
+                  </div>
+                )}
+
+                {devResetCode && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                    <p className="font-semibold">Mã khôi phục demo (môi trường dev)</p>
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span className="font-mono text-base font-bold tracking-widest">
+                        {devResetCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setResetForm((prev) => ({ ...prev, code: devResetCode }))
+                        }
+                        className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
+                      >
+                        Điền mã
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="reset-code"
+                      className="block text-sm font-medium text-slate-700"
+                    >
+                      Mã khôi phục
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotStep(1);
+                        setResetFieldErrors({});
+                        setErrorMessage(null);
+                      }}
+                      className="text-xs font-medium text-emerald-700 hover:text-emerald-800"
+                    >
+                      Đổi email
+                    </button>
+                  </div>
+                  <input
+                    id="reset-code"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    value={resetForm.code}
+                    onChange={(e) => updateResetField('code', e.target.value)}
+                    placeholder="Nhập 6 chữ số"
+                    aria-invalid={Boolean(resetFieldErrors.code)}
+                    aria-describedby={resetFieldErrors.code ? 'reset-code-error' : undefined}
+                    className={inputClass(
+                      Boolean(resetFieldErrors.code),
+                      'font-mono tracking-widest',
+                    )}
+                  />
+                  {resetFieldErrors.code && (
+                    <p id="reset-code-error" className="mt-1 text-xs text-red-600">
+                      {resetFieldErrors.code}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reset-password"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Mật khẩu mới
+                  </label>
+                  <input
+                    id="reset-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={resetForm.new_password}
+                    onChange={(e) => updateResetField('new_password', e.target.value)}
+                    placeholder="Ví dụ: MatKhau@123"
+                    aria-invalid={Boolean(resetFieldErrors.new_password)}
+                    aria-describedby={
+                      resetFieldErrors.new_password
+                        ? 'reset-password-error reset-password-checklist'
+                        : 'reset-password-checklist'
+                    }
+                    className={inputClass(Boolean(resetFieldErrors.new_password))}
+                  />
+                  {resetFieldErrors.new_password && (
+                    <p id="reset-password-error" className="mt-1 text-xs text-red-600">
+                      {resetFieldErrors.new_password}
+                    </p>
+                  )}
+                  <PasswordChecklist
+                    password={resetForm.new_password}
+                    id="reset-password-checklist"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Đang đặt lại mật khẩu...
+                    </>
+                  ) : (
+                    <>
+                      Đặt lại mật khẩu
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}

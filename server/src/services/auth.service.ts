@@ -1,6 +1,14 @@
 import bcrypt from 'bcrypt';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import { runInTransaction } from '../config/db.js';
+import {
+  createResetToken,
+  findLatestUnusedResetToken,
+  invalidateResetTokensForUser,
+  markResetTokenUsed,
+} from '../repositories/passwordReset.repository.js';
 import {
   createUser,
   findUserByEmail,
@@ -8,12 +16,14 @@ import {
   findUserByPhone,
   findUserByUsername,
   toPublicUser,
+  updateUserPasswordHash,
   type UserRecord,
 } from '../repositories/user.repository.js';
 import type { PublicUser } from '../types/auth.js';
 import { HttpError } from '../utils/httpError.js';
 
 const BCRYPT_COST = 10;
+const RESET_CODE_TTL_MINUTES = 15;
 
 export interface RegisterInput {
   username: string;
@@ -27,6 +37,26 @@ export interface RegisterInput {
 export interface LoginInput {
   username: string;
   password: string;
+}
+
+export interface ForgotPasswordInput {
+  email: string;
+}
+
+export interface ForgotPasswordResult {
+  message: string;
+  expires_in_minutes: number;
+  dev_reset_code?: string;
+}
+
+export interface ResetPasswordInput {
+  email: string;
+  code: string;
+  new_password: string;
+}
+
+export interface ResetPasswordResult {
+  message: string;
 }
 
 export interface AuthResult {
@@ -47,6 +77,18 @@ function signToken(user: UserRecord): string {
     expiresIn: env.jwtExpiresIn as SignOptions['expiresIn'],
   };
   return jwt.sign({ id: user.id, username: user.username, role: user.role }, env.jwtSecret, options);
+}
+
+function hashResetCode(code: string): string {
+  return createHash('sha256').update(code).digest('hex');
+}
+
+function isDevEnvironment(): boolean {
+  return process.env.NODE_ENV !== 'production';
+}
+
+function resetCodeError(message: string): HttpError {
+  return new HttpError(400, message, [{ field: 'code', message }]);
 }
 
 export async function register(input: RegisterInput): Promise<PublicUser> {
@@ -125,4 +167,73 @@ export async function getCurrentUser(userId: number): Promise<PublicUser> {
     throw new HttpError(403, 'Tài khoản đã bị khóa.');
   }
   return toPublicUser(user);
+}
+
+export async function forgotPassword(input: ForgotPasswordInput): Promise<ForgotPasswordResult> {
+  const email = input.email.trim().toLowerCase();
+  const message = `Nếu email đã được đăng ký, mã khôi phục đã được tạo và có hiệu lực trong ${RESET_CODE_TTL_MINUTES} phút.`;
+  const user = await findUserByEmail(email);
+  if (!user || !user.is_active) {
+    return { message, expires_in_minutes: RESET_CODE_TTL_MINUTES };
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const tokenHash = hashResetCode(code);
+  const expiresAt = new Date(Date.now() + RESET_CODE_TTL_MINUTES * 60 * 1000);
+
+  await runInTransaction(async (transaction) => {
+    await invalidateResetTokensForUser(user.id, transaction);
+    await createResetToken(
+      {
+        user_id: user.id,
+        token_hash: tokenHash,
+        expires_at: expiresAt,
+      },
+      transaction,
+    );
+  });
+
+  const result: ForgotPasswordResult = {
+    message,
+    expires_in_minutes: RESET_CODE_TTL_MINUTES,
+  };
+  if (isDevEnvironment()) {
+    result.dev_reset_code = code;
+    console.log(`[DEV] Password reset code for ${user.email}: ${code}`);
+  }
+  return result;
+}
+
+export async function resetPassword(input: ResetPasswordInput): Promise<ResetPasswordResult> {
+  const email = input.email.trim().toLowerCase();
+  const user = await findUserByEmail(email);
+  if (!user || !user.is_active) {
+    throw resetCodeError('Mã khôi phục không đúng hoặc đã hết hạn.');
+  }
+
+  return runInTransaction(async (transaction) => {
+    const token = await findLatestUnusedResetToken(user.id, transaction);
+    if (!token) {
+      throw resetCodeError('Mã khôi phục không hợp lệ hoặc đã được sử dụng.');
+    }
+    if (new Date(token.expires_at).getTime() <= Date.now()) {
+      throw resetCodeError('Mã khôi phục đã hết hạn. Vui lòng yêu cầu mã mới.');
+    }
+
+    const providedHash = hashResetCode(input.code.trim());
+    const expectedHash = token.token_hash;
+    const matches =
+      providedHash.length === expectedHash.length &&
+      timingSafeEqual(Buffer.from(providedHash, 'utf8'), Buffer.from(expectedHash, 'utf8'));
+    if (!matches) {
+      throw resetCodeError('Mã khôi phục không đúng.');
+    }
+
+    const passwordHash = await bcrypt.hash(input.new_password, BCRYPT_COST);
+    await updateUserPasswordHash(user.id, passwordHash, transaction);
+    await markResetTokenUsed(token.id, transaction);
+    await invalidateResetTokensForUser(user.id, transaction);
+
+    return { message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.' };
+  });
 }

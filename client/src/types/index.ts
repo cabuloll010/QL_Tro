@@ -102,6 +102,26 @@ export interface RegisterResponse {
   user: User;
 }
 
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+  expires_in_minutes: number;
+  dev_reset_code?: string;
+}
+
+export interface ResetPasswordPayload {
+  email: string;
+  code: string;
+  new_password: string;
+}
+
+export interface ResetPasswordResponse {
+  message: string;
+}
+
 export interface Building {
   id: number;
   name: string;
@@ -130,6 +150,10 @@ export interface Room {
   max_occupants?: number;
   status: RoomStatus;
   description?: string | null;
+  building_address?: string;
+  owner_name?: string;
+  owner_phone?: string | null;
+  owner_email?: string | null;
 }
 
 export interface RoomPayload {
@@ -388,6 +412,20 @@ export interface ExpiringContract {
   days_remaining: number;
 }
 
+export interface RevenueHistoryPoint {
+  month: string;
+  revenue: number;
+  expenses: number;
+  profit: number;
+}
+
+export interface RevenueForecast {
+  month: string;
+  predicted_revenue: number;
+  average_revenue: number;
+  based_on_months: string[];
+}
+
 export interface DashboardSummary {
   current_month: string;
   total_rooms: number;
@@ -402,6 +440,8 @@ export interface DashboardSummary {
   open_incidents: number;
   utility_anomalies: number;
   expiring_contracts: ExpiringContract[];
+  revenue_history: RevenueHistoryPoint[];
+  revenue_forecast: RevenueForecast;
 }
 
 export interface AssistantAvailableRoom {

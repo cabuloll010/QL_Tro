@@ -11,6 +11,7 @@ import {
   createRoomController,
   createRoomSchema,
   deleteRoomController,
+  listAvailableRoomsController,
   listRoomsController,
   listRoomsQuerySchema,
   updateRoomController,
@@ -24,6 +25,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', validateQuery(listRoomsQuerySchema), listRoomsController);
+router.get('/available', listAvailableRoomsController);
 router.post('/', requireRole('ADMIN', 'LANDLORD'), validateBody(createRoomSchema), createRoomController);
 router.get('/:id/assets', listRoomAssetsController);
 router.post(

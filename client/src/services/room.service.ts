@@ -32,6 +32,10 @@ export const roomService = {
     });
   },
 
+  async getAvailableRooms(): Promise<Room[]> {
+    return api.get<Room[]>('/rooms/available');
+  },
+
   async createRoom(payload: RoomPayload): Promise<Room> {
     return api.post<Room>('/rooms', payload);
   },
