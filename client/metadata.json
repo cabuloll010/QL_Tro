@@ -1,0 +1,6 @@
+{
+  "name": "Quản lý Nhà trọ",
+  "description": "Giao diện SaaS quản lý nhà trọ, phòng ốc, hợp đồng, điện nước, hóa đơn, sự cố và thông báo kết nối REST API /api/*.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
