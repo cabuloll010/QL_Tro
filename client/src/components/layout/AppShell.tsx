@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   ReceiptText,
+  Wallet,
   Wrench,
   X,
 } from 'lucide-react';
@@ -61,6 +62,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: [UserRole.ADMIN, UserRole.LANDLORD, UserRole.TENANT],
   },
   {
+    id: 'expenses',
+    label: 'Thu chi & Lợi nhuận',
+    icon: Wallet,
+    roles: [UserRole.ADMIN, UserRole.LANDLORD],
+  },
+  {
     id: 'incidents',
     label: 'Sự cố & Sửa chữa',
     icon: Wrench,
@@ -81,6 +88,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   contracts: 'Hợp đồng & Người thuê',
   utilities: 'Dịch vụ & Ghi chỉ số điện nước',
   invoices: 'Hóa đơn & Thanh toán',
+  expenses: 'Thu chi & Lợi nhuận',
   incidents: 'Sự cố & Sửa chữa',
   notifications: 'Thông báo',
 };

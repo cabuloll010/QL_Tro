@@ -183,3 +183,40 @@ BEGIN
   );
 END
 GO
+
+IF OBJECT_ID(N'dbo.Expenses', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Expenses (
+    id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    building_id INT NOT NULL,
+    title NVARCHAR(200) NOT NULL,
+    category NVARCHAR(30) NOT NULL
+      CHECK (category IN (N'MAINTENANCE', N'ELECTRICITY', N'WATER', N'SALARY', N'OTHER')),
+    amount DECIMAL(12,2) NOT NULL CHECK (amount >= 0),
+    expense_date DATE NOT NULL,
+    description NVARCHAR(500) NULL,
+    created_by INT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_Expenses_created_at DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_Expenses_Buildings FOREIGN KEY (building_id) REFERENCES dbo.Buildings(id),
+    CONSTRAINT FK_Expenses_Users FOREIGN KEY (created_by) REFERENCES dbo.Users(id)
+  );
+END
+GO
+
+IF OBJECT_ID(N'dbo.RoomAssets', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.RoomAssets (
+    id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    room_id INT NOT NULL,
+    name NVARCHAR(150) NOT NULL,
+    category NVARCHAR(30) NOT NULL
+      CHECK (category IN (N'TV', N'AIR_CONDITIONER', N'FRIDGE', N'FURNITURE', N'OTHER')),
+    quantity INT NOT NULL CONSTRAINT DF_RoomAssets_quantity DEFAULT (1) CHECK (quantity >= 1),
+    asset_condition NVARCHAR(30) NOT NULL CONSTRAINT DF_RoomAssets_condition DEFAULT (N'GOOD')
+      CHECK (asset_condition IN (N'GOOD', N'FAIR', N'DAMAGED')),
+    note NVARCHAR(500) NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_RoomAssets_created_at DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_RoomAssets_Rooms FOREIGN KEY (room_id) REFERENCES dbo.Rooms(id)
+  );
+END
+GO

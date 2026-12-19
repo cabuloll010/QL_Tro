@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Banknote,
+  Download,
   FileSpreadsheet,
+  Printer,
   ReceiptText,
   RefreshCw,
   Search,
@@ -31,6 +33,8 @@ import {
   getCurrentBillingMonth,
   getInvoiceStatusLabel,
 } from '@/src/utils/format';
+import { downloadCsv } from '@/src/utils/csv';
+import { printInvoice } from '@/src/utils/printInvoice';
 
 export function InvoicesPage() {
   const { user } = useAuth();
@@ -131,6 +135,70 @@ export function InvoicesPage() {
     });
   };
 
+  const handleExportCsv = () => {
+    if (invoices.length === 0) {
+      toast.info('Chưa có dữ liệu', 'Không có hóa đơn nào để xuất báo cáo.');
+      return;
+    }
+    const headers = [
+      'Mã hóa đơn',
+      'Kỳ hóa đơn',
+      'Khu trọ',
+      'Phòng',
+      'Người thuê',
+      'Tiền phòng',
+      'Tiền điện',
+      'Tiền nước',
+      'Phí dịch vụ',
+      'Tổng cộng',
+      'Đã thu',
+      'Còn nợ',
+      'Trạng thái',
+      'Hạn thanh toán',
+    ];
+    const rows: (string | number | null | undefined)[][] = invoices.map((inv) => [
+      inv.id,
+      inv.billing_month,
+      inv.building_name ?? '',
+      inv.room_code ?? '',
+      inv.tenant_name ?? '',
+      Number(inv.room_fee),
+      Number(inv.electric_fee),
+      Number(inv.water_fee),
+      Number(inv.service_fee),
+      Number(inv.total_amount),
+      Number(inv.paid_amount),
+      Math.max(0, Number(inv.total_amount) - Number(inv.paid_amount)),
+      getInvoiceStatusLabel(inv.status),
+      inv.due_date ? String(inv.due_date).slice(0, 10) : '',
+    ]);
+    const totalAmount = invoices.reduce((sum, inv) => sum + Number(inv.total_amount), 0);
+    const totalPaid = invoices.reduce((sum, inv) => sum + Number(inv.paid_amount), 0);
+    const totalDebt = invoices.reduce(
+      (sum, inv) => sum + Math.max(0, Number(inv.total_amount) - Number(inv.paid_amount)),
+      0,
+    );
+    rows.push([
+      'TỔNG CỘNG',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      totalAmount,
+      totalPaid,
+      totalDebt,
+      '',
+      '',
+    ]);
+    const period = isTenant ? 'cua-toi' : billingMonth || 'tat-ca';
+    downloadCsv(`bao-cao-hoa-don-${period}.csv`, headers, rows);
+    toast.success('Đã xuất báo cáo CSV', `${invoices.length} hóa đơn · UTF-8 có BOM cho Excel.`);
+  };
+
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentTarget) return;
@@ -229,6 +297,14 @@ export function InvoicesPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Làm mới
           </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Download className="h-4 w-4" />
+            Xuất CSV
+          </button>
           {!isTenant && (
             <button
               type="button"
@@ -285,7 +361,7 @@ export function InvoicesPage() {
                   <th className="px-4 py-3 text-right">Tổng cộng</th>
                   <th className="px-4 py-3 text-right">Đã thu</th>
                   <th className="px-4 py-3">Trạng thái</th>
-                  {!isTenant && <th className="px-4 py-3 text-right">Thao tác</th>}
+                  <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -339,19 +415,29 @@ export function InvoicesPage() {
                           label={getInvoiceStatusLabel(inv.status)}
                         />
                       </td>
-                      {!isTenant && (
-                        <td className="px-4 py-3.5 text-right">
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            disabled={!canPay}
-                            onClick={() => openPaymentModal(inv)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-40 whitespace-nowrap"
+                            onClick={() => printInvoice(inv)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50 whitespace-nowrap"
                           >
-                            <Banknote className="h-3.5 w-3.5" />
-                            Thu tiền
+                            <Printer className="h-3.5 w-3.5" />
+                            In / Xuất PDF
                           </button>
-                        </td>
-                      )}
+                          {!isTenant && (
+                            <button
+                              type="button"
+                              disabled={!canPay}
+                              onClick={() => openPaymentModal(inv)}
+                              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-40 whitespace-nowrap"
+                            >
+                              <Banknote className="h-3.5 w-3.5" />
+                              Thu tiền
+                            </button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}

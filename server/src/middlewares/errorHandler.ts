@@ -25,7 +25,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       field: issue.path.join('.'),
       message: issue.message,
     }));
-    res.status(400).json({ error: 'Validation failed', details });
+    res.status(400).json({ error: 'Dữ liệu gửi lên không hợp lệ.', details });
     return;
   }
 

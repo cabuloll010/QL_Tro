@@ -3,6 +3,7 @@ import {
   Building2,
   CheckCircle2,
   DoorClosed,
+  Package,
   Pencil,
   Plus,
   RefreshCw,
@@ -10,6 +11,7 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
+import { RoomAssetsModal } from '@/src/components/rooms/RoomAssetsModal';
 import {
   CardGridSkeleton,
   ConfirmDialog,
@@ -100,6 +102,9 @@ export function RoomsPage() {
   // Delete dialog
   const [deletingRoom, setDeletingRoom] = useState<Room | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Room assets modal
+  const [assetsRoom, setAssetsRoom] = useState<Room | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -456,14 +461,22 @@ export function RoomsPage() {
                         </p>
                       </div>
 
-                      <div className="mt-4 flex items-center gap-2 border-t border-slate-200/70 pt-3">
+                      <div className="mt-4 flex items-center gap-1.5 border-t border-slate-200/70 pt-3">
                         <button
                           type="button"
                           onClick={() => openEditRoom(room)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAssetsRoom(room)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                        >
+                          <Package className="h-3.5 w-3.5" />
+                          Tài sản
                         </button>
                         <button
                           type="button"
@@ -736,6 +749,8 @@ export function RoomsPage() {
         onConfirm={() => void handleDeleteRoom()}
         onClose={() => setDeletingRoom(null)}
       />
+
+      <RoomAssetsModal room={assetsRoom} onClose={() => setAssetsRoom(null)} />
     </div>
   );
 }

@@ -13,7 +13,7 @@ export function validateBody(schema: ZodTypeAny) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
-      next(new HttpError(400, 'Validation failed', formatIssues(result.error.issues)));
+      next(new HttpError(400, 'Dữ liệu gửi lên không hợp lệ.', formatIssues(result.error.issues)));
       return;
     }
     req.body = result.data;
@@ -25,7 +25,7 @@ export function validateQuery(schema: ZodTypeAny) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.query);
     if (!result.success) {
-      next(new HttpError(400, 'Validation failed', formatIssues(result.error.issues)));
+      next(new HttpError(400, 'Dữ liệu gửi lên không hợp lệ.', formatIssues(result.error.issues)));
       return;
     }
     req.query = result.data;

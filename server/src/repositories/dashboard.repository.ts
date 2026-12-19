@@ -100,6 +100,25 @@ export async function getMonthlyRevenue(month: string, ownerId?: number): Promis
   return Number(result.recordset[0]?.monthly_revenue ?? 0);
 }
 
+export async function getMonthlyExpenses(month: string, ownerId?: number): Promise<number> {
+  const year = Number(month.slice(0, 4));
+  const monthNumber = Number(month.slice(5, 7));
+  const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+  const end = new Date(Date.UTC(year, monthNumber, 1));
+  const request = await createRequest();
+  bindOwner(request, ownerId);
+  request.input('startDate', sql.Date, start);
+  request.input('endDate', sql.Date, end);
+  const result = await request.query(`
+    SELECT ISNULL(SUM(e.amount), 0) AS monthly_expenses
+    FROM dbo.Expenses e
+    JOIN dbo.Buildings b ON b.id = e.building_id
+    WHERE e.expense_date >= @startDate AND e.expense_date < @endDate
+      AND (@ownerId IS NULL OR b.owner_id = @ownerId)
+  `);
+  return Number(result.recordset[0]?.monthly_expenses ?? 0);
+}
+
 export async function getOutstandingDebt(ownerId?: number): Promise<number> {
   const request = await createRequest();
   bindOwner(request, ownerId);

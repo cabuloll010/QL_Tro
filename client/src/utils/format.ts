@@ -1,5 +1,8 @@
 import {
+  AssetCategory,
+  AssetCondition,
   ContractStatus,
+  ExpenseCategory,
   IncidentPriority,
   IncidentStatus,
   InvoiceStatus,
@@ -160,5 +163,46 @@ export function getNotificationScopeLabel(scope: NotificationScope): string {
       return 'Theo tòa nhà';
     case NotificationScope.TENANT:
       return 'Cá nhân người thuê';
+  }
+}
+
+export function getExpenseCategoryLabel(category: ExpenseCategory): string {
+  switch (category) {
+    case ExpenseCategory.MAINTENANCE:
+      return 'Bảo trì / sửa chữa';
+    case ExpenseCategory.ELECTRICITY:
+      return 'Điện chung';
+    case ExpenseCategory.WATER:
+      return 'Nước chung';
+    case ExpenseCategory.SALARY:
+      return 'Lương / nhân sự';
+    case ExpenseCategory.OTHER:
+      return 'Khác';
+  }
+}
+
+export function getAssetCategoryLabel(category: AssetCategory): string {
+  switch (category) {
+    case AssetCategory.TV:
+      return 'Tivi';
+    case AssetCategory.AIR_CONDITIONER:
+      return 'Máy lạnh';
+    case AssetCategory.FRIDGE:
+      return 'Tủ lạnh';
+    case AssetCategory.FURNITURE:
+      return 'Bàn ghế / nội thất';
+    case AssetCategory.OTHER:
+      return 'Khác';
+  }
+}
+
+export function getAssetConditionLabel(condition: AssetCondition): string {
+  switch (condition) {
+    case AssetCondition.GOOD:
+      return 'Tốt';
+    case AssetCondition.FAIR:
+      return 'Khá';
+    case AssetCondition.DAMAGED:
+      return 'Hỏng / cần sửa';
   }
 }

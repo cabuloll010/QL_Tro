@@ -9,10 +9,76 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
-import { getErrorMessage } from '@/src/services/api';
+import { getErrorMessage, getErrorFieldIssues } from '@/src/services/api';
 import { UserRole } from '@/src/types';
 
 const HERO_IMAGE_PATH = '/src/assets/images/auth_building_facade_1797642907271.jpg';
+
+type RegisterField = 'full_name' | 'username' | 'phone' | 'email' | 'password';
+type RegisterFormState = Record<RegisterField, string>;
+
+const REGISTER_FIELDS: RegisterField[] = ['full_name', 'username', 'phone', 'email', 'password'];
+
+function isRegisterField(value: string): value is RegisterField {
+  return (REGISTER_FIELDS as string[]).includes(value);
+}
+
+function validateRegisterForm(form: RegisterFormState): Partial<Record<RegisterField, string>> {
+  const errors: Partial<Record<RegisterField, string>> = {};
+
+  const fullName = form.full_name.trim();
+  if (!fullName) {
+    errors.full_name = 'Vui lòng nhập họ và tên.';
+  } else if (fullName.length < 2 || fullName.length > 100) {
+    errors.full_name = 'Họ và tên phải từ 2 đến 100 ký tự.';
+  }
+
+  const username = form.username;
+  if (!username) {
+    errors.username = 'Vui lòng nhập tên đăng nhập.';
+  } else if (username.length < 4 || username.length > 30) {
+    errors.username = 'Tên đăng nhập phải từ 4 đến 30 ký tự.';
+  } else if (/\s/.test(username)) {
+    errors.username = 'Tên đăng nhập không được chứa khoảng trắng.';
+  } else if (!/^[a-zA-Z0-9._]{4,30}$/.test(username)) {
+    errors.username = 'Tên đăng nhập chỉ gồm chữ, số, dấu chấm hoặc dấu gạch dưới.';
+  }
+
+  const email = form.email.trim();
+  if (!email) {
+    errors.email = 'Vui lòng nhập email.';
+  } else if (email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'Email không đúng định dạng.';
+  }
+
+  const phone = form.phone.trim();
+  if (!phone) {
+    errors.phone = 'Vui lòng nhập số điện thoại.';
+  } else if (!/^0[35789]\d{8}$/.test(phone)) {
+    errors.phone = 'Số điện thoại không hợp lệ (gồm 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09).';
+  }
+
+  const password = form.password;
+  if (!password) {
+    errors.password = 'Vui lòng nhập mật khẩu.';
+  } else if (password.length < 8) {
+    errors.password = 'Mật khẩu phải có tối thiểu 8 ký tự.';
+  } else if (password.length > 128) {
+    errors.password = 'Mật khẩu tối đa 128 ký tự.';
+  } else if (/\s/.test(password)) {
+    errors.password = 'Mật khẩu không được chứa khoảng trắng.';
+  } else if (!/[A-Z]/.test(password)) {
+    errors.password = 'Mật khẩu phải có ít nhất 1 chữ hoa.';
+  } else if (!/[a-z]/.test(password)) {
+    errors.password = 'Mật khẩu phải có ít nhất 1 chữ thường.';
+  } else if (!/\d/.test(password)) {
+    errors.password = 'Mật khẩu phải có ít nhất 1 chữ số.';
+  } else if (!/[^A-Za-z0-9]/.test(password)) {
+    errors.password = 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt.';
+  }
+
+  return errors;
+}
 
 export function AuthPage({
   onSuccess,
@@ -27,13 +93,14 @@ export function AuthPage({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
 
   const [loginForm, setLoginForm] = useState({
     username: '',
     password: '',
   });
 
-  const [registerForm, setRegisterForm] = useState({
+  const [registerForm, setRegisterForm] = useState<RegisterFormState>({
     username: '',
     password: '',
     full_name: '',
@@ -44,7 +111,27 @@ export function AuthPage({
   const handleModeChange = (next: 'login' | 'register') => {
     setMode(next);
     setErrorMessage(null);
+    setFieldErrors({});
   };
+
+  const updateRegisterField = (field: RegisterField, value: string) => {
+    setRegisterForm((prev) => ({ ...prev, [field]: value }));
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const inputClass = (hasError: boolean, extra = '') =>
+    `w-full rounded-lg border ${
+      hasError ? 'border-red-400' : 'border-slate-300'
+    } bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 ${
+      hasError
+        ? 'focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+        : 'focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15'
+    } ${extra}`;
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,37 +161,36 @@ export function AuthPage({
     e.preventDefault();
     setErrorMessage(null);
 
-    const { username, password, full_name, phone, email } = registerForm;
-    if (!username.trim() || !password || !full_name.trim() || !phone.trim() || !email.trim()) {
-      setErrorMessage('Vui lòng điền đầy đủ tất cả các trường đăng ký.');
-      return;
-    }
-    if (password.length < 6) {
-      setErrorMessage('Mật khẩu cần tối thiểu 6 ký tự.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setErrorMessage('Địa chỉ email không đúng định dạng.');
-      return;
-    }
-    if (!/^[0-9+\-\s]{8,15}$/.test(phone.trim())) {
-      setErrorMessage('Số điện thoại không hợp lệ.');
+    const errors = validateRegisterForm(registerForm);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
 
     setSubmitting(true);
     try {
       const user = await register({
-        username: username.trim(),
-        password,
-        full_name: full_name.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
+        username: registerForm.username,
+        password: registerForm.password,
+        full_name: registerForm.full_name.trim(),
+        phone: registerForm.phone.trim(),
+        email: registerForm.email.trim().toLowerCase(),
       });
       toast.success('Tạo tài khoản thành công', `Chào mừng ${user.full_name}.`);
       onSuccess(user.role);
     } catch (err) {
-      setErrorMessage(getErrorMessage(err, 'Đăng ký tài khoản không thành công.'));
+      const issues = getErrorFieldIssues(err);
+      const mapped: Partial<Record<RegisterField, string>> = {};
+      issues.forEach((issue) => {
+        if (isRegisterField(issue.field) && !mapped[issue.field]) {
+          mapped[issue.field] = issue.message;
+        }
+      });
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped);
+      } else {
+        setErrorMessage(getErrorMessage(err, 'Đăng ký tài khoản không thành công.'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -288,7 +374,7 @@ export function AuthPage({
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+              <form onSubmit={handleRegisterSubmit} noValidate className="space-y-3.5">
                 <div>
                   <label
                     htmlFor="reg-fullname"
@@ -300,15 +386,17 @@ export function AuthPage({
                     id="reg-fullname"
                     type="text"
                     value={registerForm.full_name}
-                    onChange={(e) =>
-                      setRegisterForm((prev) => ({
-                        ...prev,
-                        full_name: e.target.value,
-                      }))
-                    }
+                    onChange={(e) => updateRegisterField('full_name', e.target.value)}
                     placeholder="Nguyễn Văn An"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                    aria-invalid={Boolean(fieldErrors.full_name)}
+                    aria-describedby={fieldErrors.full_name ? 'reg-fullname-error' : undefined}
+                    className={inputClass(Boolean(fieldErrors.full_name))}
                   />
+                  {fieldErrors.full_name && (
+                    <p id="reg-fullname-error" className="mt-1 text-xs text-red-600">
+                      {fieldErrors.full_name}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -324,15 +412,17 @@ export function AuthPage({
                       type="text"
                       autoComplete="username"
                       value={registerForm.username}
-                      onChange={(e) =>
-                        setRegisterForm((prev) => ({
-                          ...prev,
-                          username: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => updateRegisterField('username', e.target.value)}
                       placeholder="nguyenvanan"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                      aria-invalid={Boolean(fieldErrors.username)}
+                      aria-describedby={fieldErrors.username ? 'reg-username-error' : undefined}
+                      className={inputClass(Boolean(fieldErrors.username))}
                     />
+                    {fieldErrors.username && (
+                      <p id="reg-username-error" className="mt-1 text-xs text-red-600">
+                        {fieldErrors.username}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label
@@ -344,16 +434,19 @@ export function AuthPage({
                     <input
                       id="reg-phone"
                       type="tel"
+                      inputMode="numeric"
                       value={registerForm.phone}
-                      onChange={(e) =>
-                        setRegisterForm((prev) => ({
-                          ...prev,
-                          phone: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => updateRegisterField('phone', e.target.value)}
                       placeholder="0901234567"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 font-mono tabular-nums"
+                      aria-invalid={Boolean(fieldErrors.phone)}
+                      aria-describedby={fieldErrors.phone ? 'reg-phone-error' : undefined}
+                      className={inputClass(Boolean(fieldErrors.phone), 'font-mono tabular-nums')}
                     />
+                    {fieldErrors.phone && (
+                      <p id="reg-phone-error" className="mt-1 text-xs text-red-600">
+                        {fieldErrors.phone}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -369,15 +462,17 @@ export function AuthPage({
                     type="email"
                     autoComplete="email"
                     value={registerForm.email}
-                    onChange={(e) =>
-                      setRegisterForm((prev) => ({
-                        ...prev,
-                        email: e.target.value,
-                      }))
-                    }
+                    onChange={(e) => updateRegisterField('email', e.target.value)}
                     placeholder="email@example.com"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'reg-email-error' : undefined}
+                    className={inputClass(Boolean(fieldErrors.email))}
                   />
+                  {fieldErrors.email && (
+                    <p id="reg-email-error" className="mt-1 text-xs text-red-600">
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -392,15 +487,22 @@ export function AuthPage({
                     type="password"
                     autoComplete="new-password"
                     value={registerForm.password}
-                    onChange={(e) =>
-                      setRegisterForm((prev) => ({
-                        ...prev,
-                        password: e.target.value,
-                      }))
+                    onChange={(e) => updateRegisterField('password', e.target.value)}
+                    placeholder="Ví dụ: MatKhau@123"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={
+                      fieldErrors.password ? 'reg-password-error reg-password-hint' : 'reg-password-hint'
                     }
-                    placeholder="Tối thiểu 6 ký tự"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                    className={inputClass(Boolean(fieldErrors.password))}
                   />
+                  {fieldErrors.password && (
+                    <p id="reg-password-error" className="mt-1 text-xs text-red-600">
+                      {fieldErrors.password}
+                    </p>
+                  )}
+                  <p id="reg-password-hint" className="mt-1 text-xs text-slate-500">
+                    Tối thiểu 8 ký tự, gồm ít nhất 1 chữ hoa, 1 chữ thường, 1 chữ số và 1 ký tự đặc biệt; không chứa khoảng trắng.
+                  </p>
                 </div>
 
                 <button

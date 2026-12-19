@@ -29,6 +29,24 @@ export async function findUserByUsername(username: string): Promise<UserRecord |
   return result.recordset[0] ?? null;
 }
 
+export async function findUserByEmail(email: string): Promise<UserRecord | null> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input('email', sql.NVarChar(150), email)
+    .query(`SELECT ${userColumns} FROM dbo.Users WHERE LOWER(email) = LOWER(@email)`);
+  return result.recordset[0] ?? null;
+}
+
+export async function findUserByPhone(phone: string): Promise<UserRecord | null> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input('phone', sql.NVarChar(30), phone)
+    .query(`SELECT ${userColumns} FROM dbo.Users WHERE phone = @phone`);
+  return result.recordset[0] ?? null;
+}
+
 export async function findUserById(id: number): Promise<UserRecord | null> {
   const pool = await getPool();
   const result = await pool

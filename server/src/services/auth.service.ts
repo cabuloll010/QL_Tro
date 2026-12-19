@@ -3,7 +3,9 @@ import jwt, { type SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import {
   createUser,
+  findUserByEmail,
   findUserById,
+  findUserByPhone,
   findUserByUsername,
   toPublicUser,
   type UserRecord,
@@ -17,8 +19,8 @@ export interface RegisterInput {
   username: string;
   password: string;
   full_name: string;
-  phone?: string;
-  email?: string;
+  phone: string;
+  email: string;
   cccd?: string;
 }
 
@@ -48,9 +50,27 @@ function signToken(user: UserRecord): string {
 }
 
 export async function register(input: RegisterInput): Promise<PublicUser> {
-  const existing = await findUserByUsername(input.username);
-  if (existing) {
-    throw new HttpError(409, 'Username already exists');
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const normalizedPhone = input.phone.trim();
+
+  const [existingUsername, existingEmail, existingPhone] = await Promise.all([
+    findUserByUsername(input.username),
+    findUserByEmail(normalizedEmail),
+    findUserByPhone(normalizedPhone),
+  ]);
+
+  const conflicts: { field: string; message: string }[] = [];
+  if (existingUsername) {
+    conflicts.push({ field: 'username', message: 'Tên đăng nhập đã được sử dụng.' });
+  }
+  if (existingEmail) {
+    conflicts.push({ field: 'email', message: 'Email đã được sử dụng.' });
+  }
+  if (existingPhone) {
+    conflicts.push({ field: 'phone', message: 'Số điện thoại đã được sử dụng.' });
+  }
+  if (conflicts.length > 0) {
+    throw new HttpError(409, conflicts[0]?.message ?? 'Thông tin đăng ký đã tồn tại.', conflicts);
   }
 
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
@@ -59,16 +79,17 @@ export async function register(input: RegisterInput): Promise<PublicUser> {
     const user = await createUser({
       username: input.username,
       password_hash: passwordHash,
-      full_name: input.full_name,
-      phone: input.phone ?? null,
-      email: input.email ?? null,
+      full_name: input.full_name.trim(),
+      phone: normalizedPhone,
+      email: normalizedEmail,
       cccd: input.cccd ?? null,
       role: 'TENANT',
     });
     return toPublicUser(user);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new HttpError(409, 'Username already exists');
+      const detail = [{ field: 'username', message: 'Tên đăng nhập đã được sử dụng.' }];
+      throw new HttpError(409, detail[0]?.message ?? 'Tên đăng nhập đã được sử dụng.', detail);
     }
     throw error;
   }
@@ -77,16 +98,16 @@ export async function register(input: RegisterInput): Promise<PublicUser> {
 export async function login(input: LoginInput): Promise<AuthResult> {
   const user = await findUserByUsername(input.username);
   if (!user) {
-    throw new HttpError(401, 'Invalid username or password');
+    throw new HttpError(401, 'Tên đăng nhập hoặc mật khẩu không đúng.');
   }
 
   const passwordMatches = await bcrypt.compare(input.password, user.password_hash);
   if (!passwordMatches) {
-    throw new HttpError(401, 'Invalid username or password');
+    throw new HttpError(401, 'Tên đăng nhập hoặc mật khẩu không đúng.');
   }
 
   if (!user.is_active) {
-    throw new HttpError(403, 'Account is locked');
+    throw new HttpError(403, 'Tài khoản đã bị khóa.');
   }
 
   return {
@@ -98,10 +119,10 @@ export async function login(input: LoginInput): Promise<AuthResult> {
 export async function getCurrentUser(userId: number): Promise<PublicUser> {
   const user = await findUserById(userId);
   if (!user) {
-    throw new HttpError(401, 'Invalid token');
+    throw new HttpError(401, 'Phiên đăng nhập không hợp lệ.');
   }
   if (!user.is_active) {
-    throw new HttpError(403, 'Account is locked');
+    throw new HttpError(403, 'Tài khoản đã bị khóa.');
   }
   return toPublicUser(user);
 }

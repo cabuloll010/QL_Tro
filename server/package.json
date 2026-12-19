@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "db:init": "tsx scripts/run-sql.ts db/init.sql",
-    "db:seed": "tsx scripts/run-sql.ts db/seed.sql"
+    "db:seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

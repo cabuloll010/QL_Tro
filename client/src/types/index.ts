@@ -45,6 +45,28 @@ export enum NotificationScope {
   TENANT = 'TENANT',
 }
 
+export enum ExpenseCategory {
+  MAINTENANCE = 'MAINTENANCE',
+  ELECTRICITY = 'ELECTRICITY',
+  WATER = 'WATER',
+  SALARY = 'SALARY',
+  OTHER = 'OTHER',
+}
+
+export enum AssetCategory {
+  TV = 'TV',
+  AIR_CONDITIONER = 'AIR_CONDITIONER',
+  FRIDGE = 'FRIDGE',
+  FURNITURE = 'FURNITURE',
+  OTHER = 'OTHER',
+}
+
+export enum AssetCondition {
+  GOOD = 'GOOD',
+  FAIR = 'FAIR',
+  DAMAGED = 'DAMAGED',
+}
+
 export interface User {
   id: number;
   username: string;
@@ -118,6 +140,48 @@ export interface RoomPayload {
   area?: number | null;
   max_occupants?: number;
   status: RoomStatus;
+  description?: string | null;
+}
+
+export interface RoomAsset {
+  id: number;
+  room_id: number;
+  name: string;
+  category: AssetCategory;
+  quantity: number;
+  condition: AssetCondition;
+  note: string | null;
+  created_at?: string;
+}
+
+export interface RoomAssetPayload {
+  name: string;
+  category: AssetCategory;
+  quantity: number;
+  condition: AssetCondition;
+  note?: string | null;
+}
+
+export interface Expense {
+  id: number;
+  building_id: number;
+  building_name?: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  expense_date: string;
+  description: string | null;
+  created_by?: number | null;
+  created_by_name?: string | null;
+  created_at?: string;
+}
+
+export interface ExpensePayload {
+  building_id: number;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  expense_date: string;
   description?: string | null;
 }
 
@@ -332,6 +396,8 @@ export interface DashboardSummary {
   maintenance_rooms: number;
   occupancy_rate: number;
   monthly_revenue: number;
+  monthly_expenses: number;
+  monthly_profit: number;
   outstanding_debt: number;
   open_incidents: number;
   utility_anomalies: number;
@@ -422,5 +488,6 @@ export type AppRoute =
   | 'contracts'
   | 'utilities'
   | 'invoices'
+  | 'expenses'
   | 'incidents'
   | 'notifications';

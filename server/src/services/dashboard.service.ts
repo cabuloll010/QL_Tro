@@ -5,6 +5,7 @@ import {
   findExpiringContracts,
   findOpenIncidentList,
   findOverdueInvoices,
+  getMonthlyExpenses,
   getMonthlyRevenue,
   getOpenIncidentsCount,
   getOutstandingDebt,
@@ -26,6 +27,8 @@ export interface DashboardSummary {
   maintenance_rooms: number;
   occupancy_rate: number;
   monthly_revenue: number;
+  monthly_expenses: number;
+  monthly_profit: number;
   outstanding_debt: number;
   open_incidents: number;
   utility_anomalies: number;
@@ -64,20 +67,29 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
   const ownerId = scopeOwnerId(user);
   const month = currentMonth();
 
-  const [roomStats, monthlyRevenue, outstandingDebt, openIncidents, utilityAnomalies, expiringContracts] =
-    await Promise.all([
-      getRoomStats(ownerId),
-      getMonthlyRevenue(month, ownerId),
-      getOutstandingDebt(ownerId),
-      getOpenIncidentsCount(ownerId),
-      getUtilityAnomalyCount(ownerId),
-      findExpiringContracts(ownerId),
-    ]);
+  const [
+    roomStats,
+    monthlyRevenue,
+    monthlyExpenses,
+    outstandingDebt,
+    openIncidents,
+    utilityAnomalies,
+    expiringContracts,
+  ] = await Promise.all([
+    getRoomStats(ownerId),
+    getMonthlyRevenue(month, ownerId),
+    getMonthlyExpenses(month, ownerId),
+    getOutstandingDebt(ownerId),
+    getOpenIncidentsCount(ownerId),
+    getUtilityAnomalyCount(ownerId),
+    findExpiringContracts(ownerId),
+  ]);
 
   const totalRooms = Number(roomStats.total_rooms);
   const occupiedRooms = Number(roomStats.occupied_rooms);
   const availableRooms = Number(roomStats.available_rooms);
   const maintenanceRooms = Number(roomStats.maintenance_rooms);
+  const monthlyProfit = roundRate(monthlyRevenue - monthlyExpenses);
 
   return {
     current_month: month,
@@ -87,6 +99,8 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
     maintenance_rooms: maintenanceRooms,
     occupancy_rate: totalRooms > 0 ? roundRate((occupiedRooms / totalRooms) * 100) : 0,
     monthly_revenue: monthlyRevenue,
+    monthly_expenses: monthlyExpenses,
+    monthly_profit: monthlyProfit,
     outstanding_debt: outstandingDebt,
     open_incidents: openIncidents,
     utility_anomalies: utilityAnomalies,
@@ -100,7 +114,7 @@ function buildFallbackAnswer(data: AssistantData): string {
   return [
     `Tóm tắt hiện tại (tháng ${summary.current_month}):`,
     `- Phòng: ${summary.occupied_rooms}/${summary.total_rooms} đang thuê (tỷ lệ lấp đầy ${summary.occupancy_rate}%), ${summary.available_rooms} phòng trống.`,
-    `- Doanh thu tháng: ${summary.monthly_revenue}; công nợ còn lại: ${summary.outstanding_debt}.`,
+    `- Doanh thu tháng: ${summary.monthly_revenue}; chi phí: ${summary.monthly_expenses}; lợi nhuận: ${summary.monthly_profit}; công nợ còn lại: ${summary.outstanding_debt}.`,
     `- Nợ quá hạn: ${data.overdue_invoices.length} hóa đơn; sự cố đang mở: ${summary.open_incidents}; chỉ số điện nước bất thường: ${summary.utility_anomalies}.`,
     `- Hợp đồng sắp hết hạn trong 30 ngày: ${summary.expiring_contracts.length}.`,
     availableCodes.length > 0 ? `- Phòng trống: ${availableCodes.join(', ')}.` : '- Hiện không có phòng trống.',

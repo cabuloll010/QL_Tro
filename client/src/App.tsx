@@ -9,6 +9,7 @@ import { ToastProvider } from '@/src/context/ToastContext';
 import { AuthPage } from '@/src/pages/AuthPage';
 import { ContractsPage } from '@/src/pages/ContractsPage';
 import { DashboardPage } from '@/src/pages/DashboardPage';
+import { ExpensesPage } from '@/src/pages/ExpensesPage';
 import { IncidentsPage } from '@/src/pages/IncidentsPage';
 import { InvoicesPage } from '@/src/pages/InvoicesPage';
 import { MyRoomPage } from '@/src/pages/MyRoomPage';
@@ -53,6 +54,8 @@ function WorkspaceRouter() {
         return <UtilitiesPage />;
       case 'invoices':
         return <InvoicesPage />;
+      case 'expenses':
+        return <ExpensesPage />;
       case 'incidents':
         return <IncidentsPage />;
       case 'notifications':

@@ -77,6 +77,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   'Service not found': 'Không tìm thấy dịch vụ.',
   'Contract not found': 'Không tìm thấy hợp đồng.',
   'Invoice not found': 'Không tìm thấy hóa đơn.',
+  'Expense not found': 'Không tìm thấy khoản chi phí.',
+  'Asset not found': 'Không tìm thấy tài sản.',
   'Incident not found': 'Không tìm thấy sự cố.',
   'Notification not found': 'Không tìm thấy thông báo.',
   'Target user not found': 'Không tìm thấy người dùng nhận thông báo.',
@@ -148,6 +150,11 @@ const FIELD_LABELS: Record<string, string> = {
   priority: 'Mức độ ưu tiên',
   user_id: 'Người nhận',
   question: 'Câu hỏi',
+  expense_date: 'Ngày chi',
+  category: 'Danh mục',
+  quantity: 'Số lượng',
+  condition: 'Tình trạng',
+  note: 'Ghi chú',
 };
 
 const VALIDATION_MESSAGES: Record<string, string> = {
@@ -174,6 +181,9 @@ const VALIDATION_MESSAGES: Record<string, string> = {
 function translateValidationIssue(issue: { field?: string; message?: string }): string {
   const field = issue.field || '';
   const raw = issue.message || '';
+  if (/[^\x00-\x7F]/.test(raw)) {
+    return raw;
+  }
   const label = FIELD_LABELS[field] || field;
   let detail = VALIDATION_MESSAGES[raw];
   if (!detail && raw.startsWith('Invalid enum value')) {
@@ -187,6 +197,27 @@ function translateValidationIssue(issue: { field?: string; message?: string }): 
   }
   detail = detail || 'không hợp lệ';
   return label ? `${label}: ${detail}` : detail;
+}
+
+export interface ErrorFieldIssue {
+  field: string;
+  message: string;
+}
+
+export function getErrorFieldIssues(error: unknown): ErrorFieldIssue[] {
+  if (!(error instanceof ApiError)) return [];
+  const payload = error.details as { details?: unknown } | undefined;
+  if (!payload || !Array.isArray(payload.details)) return [];
+  return payload.details
+    .filter(
+      (item): item is { field?: unknown; message?: unknown } =>
+        typeof item === 'object' && item !== null,
+    )
+    .map((item) => ({
+      field: typeof item.field === 'string' ? item.field : '',
+      message: typeof item.message === 'string' ? item.message : '',
+    }))
+    .filter((item) => item.message.length > 0);
 }
 
 function statusFallbackMessage(status: number): string {
@@ -241,6 +272,9 @@ function translateErrorPayload(data: ErrorPayload, status: number): string {
   }
   if (rawMessage && ERROR_MESSAGES[rawMessage]) {
     return ERROR_MESSAGES[rawMessage];
+  }
+  if (rawMessage && /[^\x00-\x7F]/.test(rawMessage)) {
+    return rawMessage;
   }
   return statusFallbackMessage(status);
 }

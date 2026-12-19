@@ -230,6 +230,75 @@ export function DashboardPage() {
             </div>
           </div>
 
+          <section className="rounded-lg border border-slate-200 bg-white p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Kết quả kinh doanh kỳ {summary.current_month}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Lợi nhuận = Doanh thu đã thu − Chi phí phát sinh trong kỳ.
+                </p>
+              </div>
+              <span className="font-mono text-xs text-slate-500">
+                Doanh thu − Chi phí = Lợi nhuận
+              </span>
+            </div>
+            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-4">
+                <div className="flex items-center justify-between text-emerald-700">
+                  <span className="text-sm font-medium">Doanh thu</span>
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+                <p className="mt-2 font-mono text-xl font-semibold text-slate-900 tabular-nums">
+                  {formatCurrency(summary.monthly_revenue)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Tiền đã thu từ hóa đơn trong kỳ</p>
+              </div>
+              <span className="hidden font-mono text-xl font-semibold text-slate-400 sm:block" aria-hidden="true">
+                −
+              </span>
+              <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+                <div className="flex items-center justify-between text-amber-700">
+                  <span className="text-sm font-medium">Chi phí</span>
+                  <Wallet className="h-4 w-4" />
+                </div>
+                <p className="mt-2 font-mono text-xl font-semibold text-slate-900 tabular-nums">
+                  {formatCurrency(summary.monthly_expenses)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Bảo trì, điện nước chung, lương...</p>
+              </div>
+              <span className="hidden font-mono text-xl font-semibold text-slate-400 sm:block" aria-hidden="true">
+                =
+              </span>
+              <div
+                className={`rounded-lg border p-4 ${
+                  summary.monthly_profit >= 0
+                    ? 'border-emerald-200 bg-emerald-50/40'
+                    : 'border-red-200 bg-red-50/40'
+                }`}
+              >
+                <span
+                  className={`text-sm font-medium ${
+                    summary.monthly_profit >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  }`}
+                >
+                  Lợi nhuận
+                </span>
+                <p
+                  className={`mt-2 font-mono text-xl font-semibold tabular-nums ${
+                    summary.monthly_profit >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  }`}
+                >
+                  {formatCurrency(summary.monthly_profit)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {summary.monthly_profit >= 0 ? 'Kỳ này có lãi' : 'Kỳ này lỗ tạm thời'}
+                </p>
+              </div>
+            </div>
+          </section>
+
           {/* Operations & Alerts */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
             <section className="rounded-lg border border-slate-200 bg-white p-5 xl:col-span-2">
