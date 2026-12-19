@@ -39,4 +39,30 @@ export async function closePool(): Promise<void> {
   }
 }
 
+export async function createRequest(transaction?: sql.Transaction): Promise<sql.Request> {
+  if (transaction) {
+    return new sql.Request(transaction);
+  }
+  const pool = await getPool();
+  return pool.request();
+}
+
+export async function runInTransaction<T>(work: (transaction: sql.Transaction) => Promise<T>): Promise<T> {
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const result = await work(transaction);
+    await transaction.commit();
+    return result;
+  } catch (error) {
+    try {
+      await transaction.rollback();
+    } catch {
+      console.error('Transaction rollback failed');
+    }
+    throw error;
+  }
+}
+
 export { sql };
