@@ -145,3 +145,53 @@ export async function endContract(id: number, transaction?: sql.Transaction): Pr
   request.input('id', sql.Int, id);
   await request.query(`UPDATE dbo.Contracts SET status = N'ENDED' WHERE id = @id`);
 }
+
+export async function findActiveContractForRoom(
+  roomId: number,
+  tenantId?: number,
+  transaction?: sql.Transaction,
+): Promise<{ id: number; tenant_id: number } | null> {
+  const request = await createRequest(transaction);
+  request.input('roomId', sql.Int, roomId);
+  let tenantCondition = '';
+  if (tenantId !== undefined) {
+    request.input('tenantId', sql.Int, tenantId);
+    tenantCondition = 'AND tenant_id = @tenantId';
+  }
+  const result = await request.query(`
+    SELECT TOP 1 id, tenant_id
+    FROM dbo.Contracts
+    WHERE room_id = @roomId AND status IN (N'ACTIVE', N'EXPIRING') ${tenantCondition}
+    ORDER BY id DESC
+  `);
+  return result.recordset[0] ?? null;
+}
+
+export async function hasActiveContractInBuilding(tenantId: number, buildingId: number): Promise<boolean> {
+  const request = await createRequest();
+  request.input('tenantId', sql.Int, tenantId);
+  request.input('buildingId', sql.Int, buildingId);
+  const result = await request.query(`
+    SELECT TOP 1 c.id
+    FROM dbo.Contracts c
+    JOIN dbo.Rooms r ON r.id = c.room_id
+    WHERE c.tenant_id = @tenantId AND r.building_id = @buildingId
+      AND c.status IN (N'ACTIVE', N'EXPIRING')
+  `);
+  return Boolean(result.recordset[0]);
+}
+
+export async function hasTenantContractInOwnerBuildings(tenantId: number, ownerId: number): Promise<boolean> {
+  const request = await createRequest();
+  request.input('tenantId', sql.Int, tenantId);
+  request.input('ownerId', sql.Int, ownerId);
+  const result = await request.query(`
+    SELECT TOP 1 c.id
+    FROM dbo.Contracts c
+    JOIN dbo.Rooms r ON r.id = c.room_id
+    JOIN dbo.Buildings b ON b.id = r.building_id
+    WHERE c.tenant_id = @tenantId AND b.owner_id = @ownerId
+      AND c.status IN (N'ACTIVE', N'EXPIRING')
+  `);
+  return Boolean(result.recordset[0]);
+}
